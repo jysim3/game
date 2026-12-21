@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Midway of Madness Antiques</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rye&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* layout: one column of recipe trees (parts → antique), each with a gold-cost bar and a hero-pool meter; sort control on top */
+:root{
+  --ground:#f1eff5; --surface:#e6e2ee; --card:#ffffff; --ink:#1f1a2b; --ink-muted:#625a73; --line:#d6d0e1;
+  --primary:#8a2c63; --on-primary:#fff; --gold:#b98a1c; --gold-soft:#f1e2b8; --part:#efe9f7; --part-line:#b9a9d6;
+  --none:#c9c2d6;
+  --f-display:"Rye","Georgia",serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root{
+  --ground:#16131d; --surface:#201b2a; --card:#262032; --ink:#ece8f3; --ink-muted:#a79fb8; --line:#3a3248;
+  --primary:#e07ab4; --on-primary:#1a1020; --gold:#e3b54a; --gold-soft:#4a3a14; --part:#2f2740; --part-line:#6a5a8a;
+  --none:#433a55; color-scheme:dark;
+}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/1.5 var(--f-body)}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:24px}
+h1{font:400 clamp(28px,6vw,44px)/1.1 var(--f-display);margin:0;color:var(--primary);text-wrap:balance}
+h2{font:400 20px/1.2 var(--f-display);margin:0;color:var(--ink)}
+.key{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font-size:13px;color:var(--ink-muted)}
+.key span{display:inline-flex;gap:6px;align-items:center}
+.sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+.controls{display:flex;gap:8px;flex-wrap:wrap}
+button{font:500 13px var(--f-body);padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed="true"]{background:var(--primary);color:var(--on-primary);border-color:var(--primary)}
+button:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+section{display:flex;flex-direction:column;gap:12px}
+.list{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.row{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;padding:16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+@media (max-width:720px){.row{grid-template-columns:minmax(0,1fr)}}
+.tree{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.parts{display:flex;flex-direction:column;gap:6px;min-width:0}
+.chip{font-size:13px;padding:3px 8px;border-radius:6px;background:var(--surface);border:1px solid var(--line);white-space:nowrap}
+.chip.or{border-style:dashed}
+.inter{display:flex;align-items:center;gap:6px;padding:6px;border-radius:8px;background:var(--part);border:1px solid var(--part-line);flex-wrap:wrap}
+.inter .chip{background:var(--card)}
+.inter b{font-weight:600;font-size:13px;color:var(--ink)}
+.arrow{color:var(--ink-muted);font-size:18px;line-height:1}
+.scroll{font:500 12px var(--f-mono);color:var(--gold);white-space:nowrap}
+.node{font:400 17px/1.2 var(--f-display);color:var(--primary);padding:8px 12px;border:2px solid var(--primary);border-radius:8px;background:var(--card)}
+.info{display:flex;flex-direction:column;gap:8px;min-width:0}
+.eff{margin:0;font-size:14px;color:var(--ink)}
+.bar{display:flex;align-items:center;gap:8px}
+.track{flex:1;height:10px;background:var(--surface);border-radius:5px;overflow:hidden}
+.fill{height:100%;background:var(--gold);border-radius:5px}
+.num{font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;color:var(--gold);min-width:56px;text-align:right}
+.pool{display:flex;align-items:center;gap:8px}
+.dots{display:grid;grid-template-columns:repeat(31,1fr);gap:2px;flex:1}
+.dots i{aspect-ratio:1;border-radius:50%;background:var(--none)}
+.dots i.on{background:var(--primary)}
+.pnum{font:500 13px var(--f-mono);font-variant-numeric:tabular-nums;color:var(--primary);min-width:56px;text-align:right}
+.heroes{display:flex;flex-wrap:wrap;gap:4px}
+.hero{font-size:12px;padding:1px 7px;border-radius:999px;background:var(--surface);color:var(--ink-muted)}
+.src{font-size:13px;color:var(--ink-muted)}
+.src a{color:var(--primary)}
+.gwrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px}
+#g{display:block;min-width:760px;width:100%;height:auto;font-family:var(--f-body)}
+#g path{fill:none;stroke:var(--part-line);stroke-width:1.4;opacity:.6;transition:d .6s ease,opacity .4s}
+#g path.or{stroke-dasharray:4 3}
+#g .n{cursor:pointer;transition:transform .6s ease,opacity .4s}
+#g .n text{fill:var(--ink);font-size:12px}
+#g .n rect.f{fill:var(--surface);stroke:var(--line)}
+#g .n.part rect.f{fill:var(--part);stroke:var(--part-line);stroke-width:1.5}
+#g .n.ant rect.f{fill:var(--card);stroke:var(--primary);stroke-width:2.5}
+#g .n.ant text{fill:var(--primary);font-weight:600;font-size:13px}
+#g .n.ant.dead rect.f{stroke:var(--none);stroke-dasharray:3 2}
+#g .n text.c{fill:var(--gold);font:500 11px var(--f-mono)}
+#g .n text.lt{fill:var(--primary);font:400 16px var(--f-display)}
+#g .colh{fill:var(--ink-muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+#g .gone{opacity:0;pointer-events:none}
+#g.sel path:not(.gone){opacity:.1}#g.sel .n:not(.gone){opacity:.25}
+#g.sel path.hi:not(.gone){opacity:1;stroke:var(--primary);stroke-width:2.2}
+#g.sel .n.hi:not(.gone){opacity:1}
+#g .n:focus-visible rect.f{stroke:var(--primary);stroke-width:3}
+.heroes-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.hc{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.hc .ph{position:relative;aspect-ratio:16/9;background:var(--surface)}
+.hc .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.hc .ph .nm{position:absolute;left:0;right:0;bottom:0;padding:16px 12px 8px;background:linear-gradient(transparent,rgba(10,6,16,.85));color:#fff;font:400 20px/1.1 var(--f-display);display:flex;justify-content:space-between;align-items:end;gap:8px}
+.hc .ph .cnt{font:500 13px var(--f-mono);background:rgba(0,0,0,.45);padding:2px 8px;border-radius:999px;white-space:nowrap}
+.hc .ph .warn{position:absolute;top:8px;right:8px;font:600 11px var(--f-body);background:#f0b429;color:#2a1a00;padding:2px 8px;border-radius:999px}
+.ic{display:grid;grid-template-columns:repeat(auto-fill,minmax(58px,1fr));gap:8px;padding:12px}
+.it{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center}
+.it img,.it .noimg{width:48px;height:35px;border-radius:4px;object-fit:cover;border:1px solid var(--line);background:var(--surface)}
+.it .noimg{display:grid;place-items:center;font:400 14px var(--f-display);color:var(--primary)}
+.it span{font-size:10.5px;line-height:1.2;color:var(--ink-muted)}
+.it.fin img,.it.fin .noimg{border:2px solid var(--gold)}
+.node-ic{width:40px;height:29px;border-radius:4px;object-fit:cover;border:1px solid var(--line);vertical-align:middle}
+.hsub{font:500 12px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-muted);margin:4px 0 0}
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px}
+.pk{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;border-radius:8px;padding:4px}
+.pk img,.pk .all{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;border:2px solid transparent;display:block;background:var(--surface)}
+.pk .all{display:grid;place-items:center;font:400 15px var(--f-display);color:var(--primary);border-color:var(--line)}
+.pk span{font-size:11px;line-height:1.15;color:var(--ink-muted);text-align:center}
+.pk[aria-pressed="true"] img,.pk[aria-pressed="true"] .all{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary)}
+.pk[aria-pressed="true"]{background:transparent;color:inherit;border:0}
+.pk[aria-pressed="true"] span{color:var(--primary);font-weight:600}
+.picker.on .pk[aria-pressed="false"] img{opacity:.45;filter:grayscale(.6)}
+.pk:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.t{margin:0;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;text-align:center;position:relative}
+.t img,.t .noimg{width:56px;height:41px;border-radius:4px;object-fit:cover;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center}
+.t figcaption{font-size:10.5px;line-height:1.2;color:var(--ink-muted);max-width:72px}
+.t .x{position:absolute;top:-6px;right:2px;font:500 11px var(--f-mono);background:var(--primary);color:var(--on-primary);border-radius:999px;padding:0 6px}
+.t.scr figcaption{color:var(--gold);font-family:var(--f-mono)}
+.paths{display:flex;flex-direction:column;gap:12px}
+.pc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:12px}
+.pc .hd{display:flex;align-items:center;gap:12px}
+.pc .hd img,.pc .hd .noimg{width:72px;height:53px;border-radius:6px;border:2px solid var(--primary);object-fit:cover;display:grid;place-items:center;background:var(--surface);flex:none}
+.pc .hd .nm2{font:400 19px/1.15 var(--f-display);color:var(--primary)}
+.pc .hd .bar{margin-top:4px}
+.pc .hd>div{flex:1;min-width:0}
+.strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px}
+.op{font:500 18px var(--f-mono);color:var(--ink-muted);align-self:center;padding-bottom:16px}
+.grp{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;padding:8px;border-radius:8px;background:var(--part);border:1px solid var(--part-line)}
+.grp.or{background:transparent;border-style:dashed}
+.grp.or .op{font-size:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Midway of Madness Antiques</h1>
+
+  <div class="picker" id="pick" role="group" aria-label="Pick a hero"></div>
+  <section><h2>By hero</h2><p class="hsub">Playable from the start</p><div class="heroes-grid" id="hg1"></div><p class="hsub">Act II finale unlocks</p><div class="heroes-grid" id="hg2"></div></section>
+    <section><h2>Recipe graph</h2><div class="gwrap"><svg id="g" role="img" aria-label="Recipe graph: shop items to antique parts to antiques"></svg></div></section>
+  <section id="build" hidden><h2 id="buildh">Build paths</h2><div class="paths" id="paths"></div></section>
+  <section><h2>Antique details</h2>
+  <div class="key">
+    <span><i class="sw" style="background:var(--surface);border:1px solid var(--line)"></i>shop item</span>
+    <span><i class="sw" style="background:var(--part);border:1px solid var(--part-line)"></i>antique part</span>
+    <span><i class="sw" style="border:2px solid var(--primary)"></i>antique</span>
+    <span><i class="sw" style="background:var(--gold)"></i>total gold</span>
+    <span><i class="sw" style="background:var(--primary);border-radius:50%"></i>heroes who can roll it (of 31)</span>
+  </div>
+  <div class="controls" role="group" aria-label="Sort">
+    <button data-s="cost" aria-pressed="true">💰 Cost</button>
+    <button data-s="pool" aria-pressed="false">🧙 Hero pool</button>
+    <button data-s="name" aria-pressed="false">🔤 Name</button>
+  </div></section>
+  <section><h2>Act II finale</h2><div class="list" id="finale"></div></section>
+  <section><h2>All other antiques</h2><div class="list" id="main"></div></section>
+  <section><h2>In no hero's pool</h2><div class="list" id="none"></div></section>
+  <p class="src">Recipes, gold and effects: <a href="https://dota2aid.com/midway-of-madness/antiques">dota2aid</a>. Pool sizes and named heroes: <a href="https://teamsmurf.com/midway-of-madness-antiques/">teamsmurf</a> (named heroes are a partial list). Original article: <a href="https://escorenews.com/en/dota-2/article/83181-list-of-all-antique-items-in-the-midway-madness-all-secret-item-upgrade-recipes-and-heroes-that-can-build-them-in-new-pve-event-in-dota-2">Escorenews</a>.</p>
+</div>
+<script>
+const P={ // antique parts
+ "Quickening Charm":{c:["Perseverance"],s:600},
+ "Enchanted Quiver":{c:["Broadsword","Staff of Wizardry"],s:700},
+ "Fairy's Trinket":{c:["Fluffy Hat","Mantle of Intelligence"],s:460},
+ "Keen Optic":{c:["Sage's Mask","Mantle of Intelligence"],s:200},
+ "Pelt of the Old Wolf":{c:["Wind Lace","Ring of Protection","Talisman of Evasion"],s:0},
+ "Vambrace":{c:["Bracer","Bracer"],s:990},
+ "Broom Handle":{c:["Ring of Protection","Quelling Blade"],s:null},
+ "Vampire Fangs":{c:["Morbid Mask","Voodoo Mask"],s:null}
+};
+const A=[
+ ["Apex",["Vambrace",["Reaver","Mystic Staff","Eaglesong"]],3000,7800,"Act II capstone. Vambrace plus any one of three big stat items.",31,[],1],
+ ["Arcanist's Armor",["Consecrated Wraps","Pipe of Insight","Buckler"],1500,8250,"Team barrier and a 25% damage-reflection aura for frontline supports and casters.",15,[],1],
+ ["Vindicator's Axe",["Mask of Madness","Demon Edge","Yasha"],250,6250,"Mask of Madness upgrade: the self-silence becomes +30 bonus damage.",16,[],1],
+ ["Vermillion Robe",["Radiance","Crimson Guard"],1000,9425,"Radiance burn plus Crimson Guard team damage block in one slot.",10,[],1],
+ ["Spell Prism",["Quickening Charm","Ultimate Orb"],600,5400,"20% ability and item cooldown reduction.",29,[],0],
+ ["Ballista",["Enchanted Quiver","Dragon Lance"],1800,6500,"+400 attack range, 50-unit knockback per shot, True Strike burst.",12,["Sniper","Hoodwink","Gyrocopter"],0],
+ ["Telescope",["Keen Optic","Aether Lens","Ultimate Orb"],0,5500,"Team aura: +150 cast and attack range within 1,200 units.",13,["Crystal Maiden","Largo","Sniper"],0],
+ ["Minotaur Horn",["Sange","Vanguard","Wind Lace"],0,3925,"900-speed bull charge, 1.5s stun; debuff immune during and 3s after.",8,["Legion Commander"],0],
+ ["Paladin Sword",["Sange","Vampire Fangs"],1000,4850,"Attack and spell lifesteal plus 15% health restore. Not for Hoodwink or Techies.",26,["Legion Commander","Kunkka"],0],
+ ["Timeless Relic",["Fairy's Trinket","Mystic Staff"],1000,4650,"+15% spell damage and longer crowd control.",23,["Crystal Maiden"],0],
+ ["Force Boots",["Boots of Speed","Force Staff","Aether Lens"],0,4800,"Boots, Force Staff with ally dispel, and Aether Lens in one slot.",15,["Crystal Maiden","Dark Seer"],0],
+ ["Wand of the Brine",["Mystic Staff","Kaya"],600,5400,"3-second invulnerable ally bubble that heals 390 HP.",13,["Crystal Maiden","Lina","Muerta","Hoodwink","Void Spirit","Snapfire"],0],
+ ["Trickster Cloak",["Solar Crest","Glimmer Cape"],1200,5925,"Targets two allies: 550 damage shield and 7s invisibility.",14,["Crystal Maiden","Dark Seer","Venomancer"],0],
+ ["Havoc Hammer",["Reaver","Chasm Stone","Mithril Hammer"],0,5300,"AoE pull with 55% slow; area grows with Strength.",10,["Axe","Legion Commander","Dark Seer","Techies"],0],
+ ["Watcher's Gaze",["Desolator","Helm of Iron Will"],1500,5975,"Desolator upgrade: 4s frontal-cone petrify, +25% physical damage taken.",10,["Sniper","Hoodwink","Kunkka"],0],
+ ["Treads of Ermacor",["Power Treads","Vambrace"],2000,5400,"Power Treads and Vambrace merged into one high-stat boot.",19,["Hoodwink"],0],
+ ["Slippers of the Abyss",["Phase Boots","Mask of Madness","Talisman of Evasion"],1150,5700,"+110 attack speed and unit phasing, with no self-silence.",16,["Muerta","Troll Warlord"],0],
+ ["Giant's Ring",["Ring of Health","Reaver","Ogre Axe"],1200,5700,"Walk over creeps while burning 100% of Strength as damage underneath.",14,["Axe","Legion Commander"],0],
+ ["Elven Tunic",["Pelt of the Old Wolf","Hyperstone","Talisman of Evasion"],500,5500,"Agility and evasion chestpiece.",13,["Legion Commander","Troll Warlord"],0],
+ ["Penta-Edged Sword",["Broom Handle","Broadsword","Sacred Relic"],1500,6500,"+100 melee reach, 185% crit and 40% slow.",6,["Axe","Kez","Kunkka","Legion Commander","Marci","Troll Warlord"],0],
+ ["Prince's Knife",["Falcon Blade","Mage Slayer"],750,4975,"Each hit hexes the target for 1.5s; +200 magic damage vs bosses.",9,["Gyrocopter","Hoodwink","Muerta"],0],
+ ["Khanda",["Phylactery","Crystalys"],0,4600,"Single-target spells add 60% of attack damage.",null,["Hoodwink","Largo","Lina","Sniper"],0],
+ ["Book of the Dead",["Necronomicon (Lv 3)"],1250,6450,"Summons 4 Greater Necronomicon demons for 65s.",16,["Crystal Maiden"],0],
+ ["Devil's Will",["Dagon (Lv 5)"],1100,8500,"900-damage Dagon; +100 damage and +30 range for good on each Captain kill.",5,["Crystal Maiden","Lina","Timbersaw","Techies","Void Spirit"],0],
+ ["Trident",["Kaya","Sange","Yasha"],1000,7000,"Kaya, Sange and Yasha in one slot. Recipe must be rolled in the shop.",11,["Kez","Mirana","Techies","Venomancer","Void Spirit"],0],
+ ["Grove Bow",["Blitz Knuckles","Band of Elvenskin","Sage's Mask"],null,null,"In the game files, but no hero can roll it.",0,[],2],
+ ["Imp Claw",["Claymore","Blades of Attack"],null,null,"In the game files, but no hero can roll it.",0,[],2]
+];
+
+let SEL=null,SORT="cost";
+const MAX=9425,esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const H={"Largo": ["Book of the Dead", "Force Boots", "Giant's Ring", "Havoc Hammer", "Khanda", "Paladin Sword", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Wand of the Brine"], "Legion Commander": ["Elven Tunic", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Penta-Edged Sword", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor", "Watcher's Gaze"], "Venomancer": ["Ballista", "Book of the Dead", "Force Boots", "Giant's Ring", "Paladin Sword", "Slippers of the Abyss", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Trident", "Wand of the Brine"], "Timbersaw": ["Book of the Dead", "Devil's Will", "Force Boots", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Spell Prism", "Timeless Relic", "Trickster Cloak"], "Gyrocopter": ["Ballista", "Elven Tunic", "Paladin Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Timeless Relic", "Treads of Ermacor"], "Sniper": ["Ballista", "Elven Tunic", "Khanda", "Paladin Sword", "Slippers of the Abyss", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Watcher's Gaze"], "Muerta": ["Ballista", "Book of the Dead", "Paladin Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Wand of the Brine"], "Dark Seer": ["Book of the Dead", "Force Boots", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Spell Prism", "Timeless Relic", "Trickster Cloak", "Vambrace", "Wand of the Brine"], "Hoodwink": ["Ballista", "Book of the Dead", "Force Boots", "Khanda", "Prince's Knife", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Trickster Cloak", "Wand of the Brine", "Watcher's Gaze"], "Marci": ["Elven Tunic", "Giant's Ring", "Minotaur Horn", "Paladin Sword", "Penta-Edged Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor"], "Mirana": ["Ballista", "Elven Tunic", "Force Boots", "Paladin Sword", "Slippers of the Abyss", "Spell Prism", "Timeless Relic", "Treads of Ermacor", "Trickster Cloak", "Trident"], "Troll Warlord": ["Ballista", "Elven Tunic", "Giant's Ring", "Paladin Sword", "Penta-Edged Sword", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor", "Watcher's Gaze"], "Axe": ["Elven Tunic", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Penta-Edged Sword", "Spell Prism", "Timeless Relic", "Treads of Ermacor"], "Kunkka": ["Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Penta-Edged Sword", "Slippers of the Abyss", "Spell Prism", "Timeless Relic", "Treads of Ermacor", "Watcher's Gaze"], "Lina": ["Ballista", "Book of the Dead", "Devil's Will", "Elven Tunic", "Force Boots", "Khanda", "Paladin Sword", "Slippers of the Abyss", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Wand of the Brine"], "Crystal Maiden": ["Book of the Dead", "Devil's Will", "Force Boots", "Paladin Sword", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Vambrace", "Wand of the Brine"], "Snapfire": ["Ballista", "Book of the Dead", "Force Boots", "Giant's Ring", "Havoc Hammer", "Paladin Sword", "Slippers of the Abyss", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Trickster Cloak", "Wand of the Brine", "Watcher's Gaze"], "Kez": ["Elven Tunic", "Paladin Sword", "Penta-Edged Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor", "Trident", "Watcher's Gaze"], "Void Spirit": ["Book of the Dead", "Devil's Will", "Elven Tunic", "Paladin Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Timeless Relic", "Treads of Ermacor", "Trident", "Wand of the Brine"], "Techies": ["Book of the Dead", "Devil's Will", "Force Boots", "Giant's Ring", "Havoc Hammer", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Trident", "Wand of the Brine"], "Bex & Bogg": ["Timeless Relic", "Spell Prism", "Arcanist's Armor", "Apex", "Telescope", "Paladin Sword", "Force Boots", "Wand of the Brine", "Trickster Cloak", "Havoc Hammer", "Treads of Ermacor", "Book of the Dead", "Devil's Will", "Vambrace", "Trident"], "Dawnbreaker": ["Paladin Sword", "Vindicator's Axe", "Vermillion Robe", "Spell Prism", "Minotaur Horn", "Timeless Relic", "Havoc Hammer", "Treads of Ermacor", "Giant's Ring", "Elven Tunic", "Penta-Edged Sword", "Apex", "Arcanist's Armor", "Vambrace"], "Invoker": ["Ballista", "Book of the Dead", "Devil's Will", "Force Boots", "Paladin Sword", "Spell Prism", "Telescope", "Timeless Relic", "Treads of Ermacor", "Trident"], "Dazzle": ["Book of the Dead", "Force Boots", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Wand of the Brine"], "Mars": ["Elven Tunic", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Penta-Edged Sword", "Spell Prism", "Timeless Relic", "Treads of Ermacor"], "Arc Warden": ["Ballista", "Book of the Dead", "Force Boots", "Khanda", "Paladin Sword", "Prince's Knife", "Spell Prism", "Timeless Relic", "Treads of Ermacor", "Trident", "Watcher's Gaze"], "Oracle": ["Book of the Dead", "Devil's Will", "Force Boots", "Khanda", "Paladin Sword", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Trident", "Wand of the Brine"], "Keeper of the Light": ["Book of the Dead", "Devil's Will", "Force Boots", "Paladin Sword", "Spell Prism", "Telescope", "Timeless Relic", "Trickster Cloak", "Trident", "Wand of the Brine"], "Ursa": ["Elven Tunic", "Giant's Ring", "Paladin Sword", "Penta-Edged Sword", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor", "Watcher's Gaze"], "Windranger": ["Ballista", "Paladin Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Treads of Ermacor", "Trickster Cloak", "Trident", "Watcher's Gaze"], "Spirit Breaker": ["Elven Tunic", "Giant's Ring", "Havoc Hammer", "Minotaur Horn", "Paladin Sword", "Prince's Knife", "Slippers of the Abyss", "Spell Prism", "Timeless Relic", "Trickster Cloak", "Trident"]},HIMG={"Timbersaw": "shredder", "Windranger": "windrunner", "Bex & Bogg": "bex"},ACT2=["Dawnbreaker", "Invoker", "Dazzle", "Mars", "Arc Warden", "Oracle", "Keeper of the Light", "Ursa", "Windranger", "Spirit Breaker"],PARTIAL=["Bex & Bogg","Dawnbreaker"];
+const IIMG=n=>({"Khanda":"angels_demise"}[n]||n.toLowerCase().replace(/'/g,"").replace(/[ -]/g,"_"));
+const NOICON=["Devil's Will","Arcanist's Armor","Vermillion Robe"];
+const icon=(n,cls)=>NOICON.includes(n)?`<span class="noimg ${cls||""}" aria-hidden="true">${n[0]}</span>`:`<img class="${cls||""}" src="img/i_${IIMG(n)}.png" alt="">`;
+const COST=Object.fromEntries(A.map(a=>[a[0],a[3]]));
+const FIN=A.filter(a=>a[7]===1).map(a=>a[0]);
+function hcard(h){
+  const list=[...H[h]].sort((a,b)=>(COST[b]||0)-(COST[a]||0));
+  const img=HIMG[h]||h.toLowerCase().replace(/ /g,"_");
+  return `<article class="hc" data-h="${esc(h)}"><div class="ph"><img src="img/h_${img}.png" alt="${esc(h)}">${PARTIAL.includes(h)?'<span class="warn">⚠ partial</span>':""}<div class="nm"><span>${esc(h)}</span><span class="cnt">${list.length} 🏺</span></div></div>
+  <div class="ic">${list.map(n=>`<div class="it${FIN.includes(n)?" fin":""}">${icon(n)}<span>${esc(n)}</span></div>`).join("")}</div></article>`;
+}
+const hs=Object.keys(H);
+document.getElementById("hg1").innerHTML=hs.filter(h=>!ACT2.includes(h)).map(hcard).join("");
+document.getElementById("hg2").innerHTML=hs.filter(h=>ACT2.includes(h)).map(hcard).join("");
+
+const scr=s=>s==null?"":`<span class="scroll">+${s?s.toLocaleString()+"g":"free"} 📜</span>`;
+function part(p){
+  if(Array.isArray(p)) return `<span class="chip or">${p.map(esc).join(" / ")}</span>`;
+  if(P[p]) return `<span class="inter">${P[p].c.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${scr(P[p].s)}<span class="arrow">→</span><b>${esc(p)}</b></span>`;
+  return `<span class="chip">${esc(p)}</span>`;
+}
+function row(a){
+  const [n,parts,s,cost,eff,pool,heroes]=a;
+  const dots=Array.from({length:31},(_,i)=>`<i class="${pool!=null&&i<pool?"on":""}"></i>`).join("");
+  return `<div class="row"><div class="tree"><div class="parts">${parts.map(part).join("")}</div>${scr(s)}<span class="arrow">→</span><span class="node">${icon(n,"node-ic")} ${esc(n)}</span></div>
+  <div class="info"><p class="eff">${esc(eff)}</p>
+  ${cost?`<div class="bar" title="Total gold"><span class="track"><span class="fill" style="width:${cost/MAX*100}%;display:block"></span></span><span class="num">${cost.toLocaleString()}g</span></div>`:""}
+  <div class="pool" title="Heroes who can roll it"><span class="dots">${dots}</span><span class="pnum">${pool==null?"?":pool} 🧙</span></div>
+  ${heroes.length?`<div class="heroes">${heroes.map(h=>`<span class="hero">${esc(h)}</span>`).join("")}${pool>heroes.length?`<span class="hero">+${pool-heroes.length} more</span>`:""}</div>`:""}
+  </div></div>`;
+}
+function render(k){SORT=k=k||SORT;
+  const f={cost:(a,b)=>(b[3]||0)-(a[3]||0),pool:(a,b)=>(b[5]??-1)-(a[5]??-1),name:(a,b)=>a[0].localeCompare(b[0])}[k];
+  ["main","finale","none"].forEach((id,g)=>{document.getElementById(id).innerHTML=A.filter(a=>a[7]===g&&(!SEL||H[SEL].includes(a[0]))).sort(f).map(row).join("");document.getElementById(id).closest("section").hidden=!document.getElementById(id).innerHTML});
+  document.querySelectorAll(".controls button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.s===k));
+}
+document.querySelectorAll(".controls button").forEach(b=>b.onclick=()=>render(b.dataset.s));
+render("cost");
+
+
+const SHOPF={"Radiance":"radiance","Crimson Guard":"crimson_guard","Dagon (Lv 5)":"dagon_5","Consecrated Wraps":"consecrated_wraps","Pipe of Insight":"pipe","Buckler":"buckler","Staff of Wizardry":"staff_of_wizardry","Eaglesong":"eagle","Broadsword":"broadsword","Dragon Lance":"dragon_lance","Quelling Blade":"quelling_blade","Yasha":"yasha","Sacred Relic":"relic","Necronomicon (Lv 3)":"necronomicon_3","Demon Edge":"demon_edge","Bracer":"bracer","Desolator":"desolator","Helm of Iron Will":"helm_of_iron_will","Mask of Madness":"mask_of_madness","Ring of Protection":"ring_of_protection","Kaya":"kaya","Solar Crest":"solar_crest","Glimmer Cape":"glimmer_cape","Reaver":"reaver","Phase Boots":"phase_boots","Ring of Health":"ring_of_health","Ogre Axe":"ogre_axe","Talisman of Evasion":"talisman_of_evasion","Mystic Staff":"mystic_staff","Ultimate Orb":"ultimate_orb","Hyperstone":"hyperstone","Sange":"sange","Aether Lens":"aether_lens","Power Treads":"power_treads","Perseverance":"pers","Mantle of Intelligence":"mantle","Chasm Stone":"chasm_stone","Mithril Hammer":"mithril_hammer","Sage's Mask":"sobi_mask","Falcon Blade":"falcon_blade","Mage Slayer":"mage_slayer","Wind Lace":"wind_lace","Morbid Mask":"lifesteal","Voodoo Mask":"voodoo_mask","Boots of Speed":"boots","Force Staff":"force_staff","Phylactery":"phylactery","Crystalys":"lesser_crit","Fluffy Hat":"fluffy_hat","Vanguard":"vanguard","Vampire Fangs":"vampire_fangs","Broom Handle":"broom_handle","Blitz Knuckles":"blitz_knuckles","Band of Elvenskin":"band_of_elvenskin","Claymore":"claymore","Blades of Attack":"blades_of_attack"};
+const imgOf=n=>SHOPF[n]?`<img src="img/s_${SHOPF[n]}.png" alt="">`:icon(n);
+const tile=(n,x)=>`<figure class="t">${imgOf(n)}<figcaption>${esc(n)}</figcaption>${x?`<span class="x">×${x}</span>`:""}</figure>`;
+const scrT=c=>c==null?"":`<span class="op">+</span><figure class="t scr"><img src="img/s_recipe.png" alt=""><figcaption>${c?c.toLocaleString()+"g":"free"}</figcaption></figure>`;
+function strip(parts,sc){
+  return parts.map(p=>Array.isArray(p)?`<div class="grp or">${p.map(n=>tile(n)).join('<span class="op">or</span>')}</div>`
+    :P[p]?`<div class="grp">${P[p].c.map(n=>tile(n)).join('<span class="op">+</span>')}${scrT(P[p].s)}<span class="op">=</span>${tile(p)}</div>`:tile(p)).join('<span class="op">+</span>')+scrT(sc);
+}
+function leaves(parts,out){parts.forEach(p=>Array.isArray(p)?p.forEach(x=>out.push(x)):P[p]?leaves(P[p].c,out):out.push(p));return out}
+function build(){
+  const sec=document.getElementById("build");sec.hidden=!SEL;if(!SEL)return;
+  const items=A.filter(a=>H[SEL].includes(a[0])).sort((a,b)=>(b[3]||0)-(a[3]||0));
+  document.getElementById("paths").innerHTML=items.map(a=>`<article class="pc"><div class="hd">${icon(a[0])}<div><div class="nm2">${esc(a[0])}</div>${a[3]?`<div class="bar"><span class="track"><span class="fill" style="width:${a[3]/MAX*100}%;display:block"></span></span><span class="num">${a[3].toLocaleString()}g</span></div>`:""}</div></div><div class="strip">${strip(a[1],a[2])}</div></article>`).join("");
+}
+
+const NS="http://www.w3.org/2000/svg",svg=document.getElementById("g");
+const GN={},GE=[];
+const gadd=(id,t,extra)=>GN[id]??=Object.assign({id,t},extra||{});
+const antsByCost=[...A].sort((a,b)=>(b[3]||0)-(a[3]||0));
+antsByCost.forEach(a=>gadd(a[0],"ant",{cost:a[3],dead:a[7]===2}));
+Object.keys(P).forEach(k=>gadd(k,"part"));
+const glink=(f,t,or)=>{gadd(f,P[f]?"part":"shop");if(!GE.some(e=>e.f===f&&e.t===t))GE.push({f,t,or})};
+antsByCost.forEach(a=>a[1].forEach(c=>Array.isArray(c)?c.forEach(x=>glink(x,a[0],1)):glink(c,a[0],0)));
+Object.entries(P).forEach(([k,v])=>v.c.forEach(c=>glink(c,k,0)));
+const IW=44,IH=32,COLX={shop:250,part:400,ant:640},ROW=44,TOP=40;
+const gel=(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e};
+const srcOf=n=>SHOPF[n]?`img/s_${SHOPF[n]}.png`:NOICON.includes(n)?null:`img/i_${IIMG(n)}.png`;
+[["Shop items",COLX.shop,"end"],["Antique parts",COLX.part,"start"],["Antiques",COLX.ant,"start"]].forEach(([t,x,an])=>gel("text",{x,y:18,"text-anchor":an,class:"colh"}).textContent=t);
+const meas=gel("text",{x:-999,y:-999,"font-size":13});
+Object.values(GN).forEach(n=>{meas.textContent=n.id;n.tw=meas.getComputedTextLength()});meas.remove();
+const eLayer=gel("g",{});
+GE.forEach(e=>{e.el=gel("path",{class:e.or?"or":""},eLayer)});
+Object.values(GN).forEach(n=>{
+  const g=gel("g",{class:`n ${n.t}${n.dead?" dead":""}`,tabindex:0});
+  // shop: [label][icon] ending at x=0 ; part/ant: [icon][label] starting at 0
+  const ix=n.t==="shop"?-IW:0, tx=n.t==="shop"?-IW-8:IW+8, an=n.t==="shop"?"end":"start";
+  gel("rect",{class:"f",x:ix-2,y:-IH/2-2,width:IW+4,height:IH+4,rx:5},g);
+  const src=srcOf(n.id);
+  if(src) gel("image",{href:src,x:ix,y:-IH/2,width:IW,height:IH,preserveAspectRatio:"xMidYMid slice"},g);
+  else gel("text",{x:ix+IW/2,y:6,"text-anchor":"middle",class:"lt"},g).textContent=n.id[0];
+  gel("text",{x:tx,y:4,"text-anchor":an},g).textContent=n.id;
+  if(n.t==="ant"&&n.cost) gel("text",{x:tx+n.tw+8,y:4,class:"c"},g).textContent=n.cost.toLocaleString()+"g";
+  n.g=g;g.addEventListener("click",ev=>{ev.stopPropagation();gpick(n)});g.addEventListener("keydown",ev=>{if(ev.key==="Enter")gpick(n)});
+});
+const ends=n=>n.t==="shop"?[COLX.shop-IW-2,COLX.shop+2]:[COLX[n.t]-2,COLX[n.t]+IW+2];
+function layoutGraph(){
+  if(cur)gpick(cur);
+  const vis=new Set();
+  const up=id=>{if(vis.has(id))return;vis.add(id);GE.filter(e=>e.t===id).forEach(e=>up(e.f))};
+  Object.values(GN).filter(n=>n.t==="ant"&&(SEL?H[SEL].includes(n.id):true)).forEach(n=>up(n.id));
+  const col=t=>Object.values(GN).filter(n=>n.t===t&&vis.has(n.id));
+  const ants=col("ant"),parts=col("part"),shop=col("shop");
+  const rows=Math.max(ants.length,shop.length,parts.length,1),Hh=rows*ROW;
+  const place=arr=>arr.forEach((n,i)=>n.y=TOP+(i+.5)*Hh/arr.length);
+  place(ants);
+  const bary=n=>{const ys=GE.filter(e=>e.f===n.id&&vis.has(e.t)).map(e=>GN[e.t].y).filter(y=>y!=null);return ys.length?ys.reduce((a,b)=>a+b)/ys.length:1e9};
+  parts.forEach(n=>n.y=bary(n));parts.sort((a,b)=>a.y-b.y);
+  // keep parts near their antiques but at least ROW apart
+  parts.forEach((n,i)=>{if(i&&n.y<parts[i-1].y+ROW)n.y=parts[i-1].y+ROW});
+  shop.forEach(n=>n.b=bary(n));shop.sort((a,b)=>a.b-b.b);place(shop);
+  const maxY=Math.max(TOP+Hh,...parts.map(n=>n.y+ROW/2));
+  svg.setAttribute("viewBox",`0 0 900 ${maxY+12}`);
+  Object.values(GN).forEach(n=>{const on=vis.has(n.id);n.g.classList.toggle("gone",!on);if(on){n.g.style.transform=`translate(${COLX[n.t]}px,${n.y}px)`;}});
+  GE.forEach(e=>{const on=vis.has(e.f)&&vis.has(e.t);e.el.classList.toggle("gone",!on);if(!on)return;
+    const a=GN[e.f],b=GN[e.t],x1=ends(a)[1],x2=ends(b)[0],m=(x1+x2)/2,d=`M${x1},${a.y} C${m},${a.y} ${m},${b.y} ${x2},${b.y}`;
+    e.el.setAttribute("d",d);e.el.style.d=`path("${d}")`;});
+}
+let cur=null;
+function gpick(n){
+  svg.querySelectorAll(".hi").forEach(x=>x.classList.remove("hi"));
+  if(cur===n){cur=null;svg.classList.remove("sel");return}
+  cur=n;svg.classList.add("sel");
+  const walk=(id,dir,seen=new Set())=>{if(seen.has(id))return;seen.add(id);GN[id].g.classList.add("hi");
+    GE.forEach(e=>{if((dir>0?e.f:e.t)===id){e.el.classList.add("hi");walk(dir>0?e.t:e.f,dir,seen)}})};
+  walk(n.id,1);walk(n.id,-1);
+}
+svg.addEventListener("click",()=>{if(cur)gpick(cur)});
+
+const pick=document.getElementById("pick");
+pick.innerHTML=`<button class="pk" data-h="" aria-pressed="true"><span class="all">All</span><span>All heroes</span></button>`+hs.map(h=>`<button class="pk" data-h="${esc(h)}" aria-pressed="false"><img src="img/h_${HIMG[h]||h.toLowerCase().replace(/ /g,"_")}.png" alt=""><span>${esc(h)}</span></button>`).join("");
+function choose(h){
+  SEL=h||null;
+  pick.classList.toggle("on",!!SEL);
+  pick.querySelectorAll(".pk").forEach(b=>b.setAttribute("aria-pressed",b.dataset.h===(h||"")));
+  document.querySelectorAll(".hc").forEach(c=>c.hidden=SEL&&c.dataset.h!==SEL);
+  ["hg1","hg2"].forEach(id=>{const g=document.getElementById(id),vis=[...g.children].some(c=>!c.hidden);g.hidden=!vis;g.previousElementSibling.hidden=!vis});
+  layoutGraph();
+  render();build();
+  try{history.replaceState(null,"",SEL?"#"+encodeURIComponent(SEL):location.pathname)}catch(e){}
+}
+pick.addEventListener("click",e=>{const b=e.target.closest(".pk");if(!b)return;choose(b.dataset.h===SEL?"":b.dataset.h)});
+choose(decodeURIComponent(location.hash.slice(1))in H?decodeURIComponent(location.hash.slice(1)):"");
+</script>
+</body>
+</html>
