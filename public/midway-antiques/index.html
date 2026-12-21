@@ -124,6 +124,19 @@ section{display:flex;flex-direction:column;gap:12px}
 .grp{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;padding:8px;border-radius:8px;background:var(--part);border:1px solid var(--part-line)}
 .grp.or{background:transparent;border-style:dashed}
 .grp.or .op{font-size:12px}
+#tip{position:fixed;z-index:50;max-width:min(380px,calc(100vw - 16px));background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 28px rgba(20,10,30,.28);padding:12px;display:flex;flex-direction:column;gap:8px;pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}
+#tip .th{display:flex;align-items:center;gap:8px}
+#tip .th img,#tip .th .noimg{width:52px;height:38px;border-radius:5px;border:2px solid var(--primary);object-fit:cover;display:grid;place-items:center;background:var(--surface);flex:none}
+#tip .th b{font:400 17px/1.15 var(--f-display);color:var(--primary)}
+#tip .th .num{min-width:0;text-align:left}
+#tip p{margin:0;font-size:13.5px;line-height:1.45}
+#tip .strip{gap:4px}
+#tip .t img,#tip .t .noimg{width:40px;height:29px}
+#tip .t figcaption{font-size:10px;max-width:58px}
+#tip .op{font-size:14px;padding-bottom:14px}
+#tip .grp{padding:4px;gap:4px}
+[data-tip]{cursor:help}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
@@ -153,6 +166,7 @@ section{display:flex;flex-direction:column;gap:12px}
   <section><h2>In no hero's pool</h2><div class="list" id="none"></div></section>
   <p class="src">Recipes, gold and effects: <a href="https://dota2aid.com/midway-of-madness/antiques">dota2aid</a>. Pool sizes and named heroes: <a href="https://teamsmurf.com/midway-of-madness-antiques/">teamsmurf</a> (named heroes are a partial list). Original article: <a href="https://escorenews.com/en/dota-2/article/83181-list-of-all-antique-items-in-the-midway-madness-all-secret-item-upgrade-recipes-and-heroes-that-can-build-them-in-new-pve-event-in-dota-2">Escorenews</a>.</p>
 </div>
+<div id="tip" role="tooltip"></div>
 <script>
 const P={ // antique parts
  "Quickening Charm":{c:["Perseverance"],s:600},
@@ -206,7 +220,7 @@ function hcard(h){
   const list=[...H[h]].sort((a,b)=>(COST[b]||0)-(COST[a]||0));
   const img=HIMG[h]||h.toLowerCase().replace(/ /g,"_");
   return `<article class="hc" data-h="${esc(h)}"><div class="ph"><img src="img/h_${img}.png" alt="${esc(h)}">${PARTIAL.includes(h)?'<span class="warn">⚠ partial</span>':""}<div class="nm"><span>${esc(h)}</span><span class="cnt">${list.length} 🏺</span></div></div>
-  <div class="ic">${list.map(n=>`<div class="it${FIN.includes(n)?" fin":""}">${icon(n)}<span>${esc(n)}</span></div>`).join("")}</div></article>`;
+  <div class="ic">${list.map(n=>`<div class="it${FIN.includes(n)?" fin":""}" data-tip="${esc(n)}">${icon(n)}<span>${esc(n)}</span></div>`).join("")}</div></article>`;
 }
 const hs=Object.keys(H);
 document.getElementById("hg1").innerHTML=hs.filter(h=>!ACT2.includes(h)).map(hcard).join("");
@@ -221,7 +235,7 @@ function part(p){
 function row(a){
   const [n,parts,s,cost,eff,pool,heroes]=a;
   const dots=Array.from({length:31},(_,i)=>`<i class="${pool!=null&&i<pool?"on":""}"></i>`).join("");
-  return `<div class="row"><div class="tree"><div class="parts">${parts.map(part).join("")}</div>${scr(s)}<span class="arrow">→</span><span class="node">${icon(n,"node-ic")} ${esc(n)}</span></div>
+  return `<div class="row"><div class="tree"><div class="parts">${parts.map(part).join("")}</div>${scr(s)}<span class="arrow">→</span><span class="node" data-tip="${esc(n)}">${icon(n,"node-ic")} ${esc(n)}</span></div>
   <div class="info"><p class="eff">${esc(eff)}</p>
   ${cost?`<div class="bar" title="Total gold"><span class="track"><span class="fill" style="width:${cost/MAX*100}%;display:block"></span></span><span class="num">${cost.toLocaleString()}g</span></div>`:""}
   <div class="pool" title="Heroes who can roll it"><span class="dots">${dots}</span><span class="pnum">${pool==null?"?":pool} 🧙</span></div>
@@ -239,7 +253,7 @@ render("cost");
 
 const SHOPF={"Radiance":"radiance","Crimson Guard":"crimson_guard","Dagon (Lv 5)":"dagon_5","Consecrated Wraps":"consecrated_wraps","Pipe of Insight":"pipe","Buckler":"buckler","Staff of Wizardry":"staff_of_wizardry","Eaglesong":"eagle","Broadsword":"broadsword","Dragon Lance":"dragon_lance","Quelling Blade":"quelling_blade","Yasha":"yasha","Sacred Relic":"relic","Necronomicon (Lv 3)":"necronomicon_3","Demon Edge":"demon_edge","Bracer":"bracer","Desolator":"desolator","Helm of Iron Will":"helm_of_iron_will","Mask of Madness":"mask_of_madness","Ring of Protection":"ring_of_protection","Kaya":"kaya","Solar Crest":"solar_crest","Glimmer Cape":"glimmer_cape","Reaver":"reaver","Phase Boots":"phase_boots","Ring of Health":"ring_of_health","Ogre Axe":"ogre_axe","Talisman of Evasion":"talisman_of_evasion","Mystic Staff":"mystic_staff","Ultimate Orb":"ultimate_orb","Hyperstone":"hyperstone","Sange":"sange","Aether Lens":"aether_lens","Power Treads":"power_treads","Perseverance":"pers","Mantle of Intelligence":"mantle","Chasm Stone":"chasm_stone","Mithril Hammer":"mithril_hammer","Sage's Mask":"sobi_mask","Falcon Blade":"falcon_blade","Mage Slayer":"mage_slayer","Wind Lace":"wind_lace","Morbid Mask":"lifesteal","Voodoo Mask":"voodoo_mask","Boots of Speed":"boots","Force Staff":"force_staff","Phylactery":"phylactery","Crystalys":"lesser_crit","Fluffy Hat":"fluffy_hat","Vanguard":"vanguard","Vampire Fangs":"vampire_fangs","Broom Handle":"broom_handle","Blitz Knuckles":"blitz_knuckles","Band of Elvenskin":"band_of_elvenskin","Claymore":"claymore","Blades of Attack":"blades_of_attack"};
 const imgOf=n=>SHOPF[n]?`<img src="img/s_${SHOPF[n]}.png" alt="">`:icon(n);
-const tile=(n,x)=>`<figure class="t">${imgOf(n)}<figcaption>${esc(n)}</figcaption>${x?`<span class="x">×${x}</span>`:""}</figure>`;
+const tile=(n,x)=>`<figure class="t"${P[n]?` data-tip="${esc(n)}"`:""}>${imgOf(n)}<figcaption>${esc(n)}</figcaption>${x?`<span class="x">×${x}</span>`:""}</figure>`;
 const scrT=c=>c==null?"":`<span class="op">+</span><figure class="t scr"><img src="img/s_recipe.png" alt=""><figcaption>${c?c.toLocaleString()+"g":"free"}</figcaption></figure>`;
 function strip(parts,sc){
   return parts.map(p=>Array.isArray(p)?`<div class="grp or">${p.map(n=>tile(n)).join('<span class="op">or</span>')}</div>`
@@ -249,7 +263,7 @@ function leaves(parts,out){parts.forEach(p=>Array.isArray(p)?p.forEach(x=>out.pu
 function build(){
   const sec=document.getElementById("build");sec.hidden=!SEL;if(!SEL)return;
   const items=A.filter(a=>H[SEL].includes(a[0])).sort((a,b)=>(b[3]||0)-(a[3]||0));
-  document.getElementById("paths").innerHTML=items.map(a=>`<article class="pc"><div class="hd">${icon(a[0])}<div><div class="nm2">${esc(a[0])}</div>${a[3]?`<div class="bar"><span class="track"><span class="fill" style="width:${a[3]/MAX*100}%;display:block"></span></span><span class="num">${a[3].toLocaleString()}g</span></div>`:""}</div></div><div class="strip">${strip(a[1],a[2])}</div></article>`).join("");
+  document.getElementById("paths").innerHTML=items.map(a=>`<article class="pc"><div class="hd" data-tip="${esc(a[0])}">${icon(a[0])}<div><div class="nm2">${esc(a[0])}</div>${a[3]?`<div class="bar"><span class="track"><span class="fill" style="width:${a[3]/MAX*100}%;display:block"></span></span><span class="num">${a[3].toLocaleString()}g</span></div>`:""}</div></div><div class="strip">${strip(a[1],a[2])}</div></article>`).join("");
 }
 
 const NS="http://www.w3.org/2000/svg",svg=document.getElementById("g");
@@ -270,7 +284,7 @@ Object.values(GN).forEach(n=>{meas.textContent=n.id;n.tw=meas.getComputedTextLen
 const eLayer=gel("g",{});
 GE.forEach(e=>{e.el=gel("path",{class:e.or?"or":""},eLayer)});
 Object.values(GN).forEach(n=>{
-  const g=gel("g",{class:`n ${n.t}${n.dead?" dead":""}`,tabindex:0});
+  const g=gel("g",{class:`n ${n.t}${n.dead?" dead":""}`,tabindex:0});if(n.t!=="shop")g.dataset.tip=n.id;
   // shop: [label][icon] ending at x=0 ; part/ant: [icon][label] starting at 0
   const ix=n.t==="shop"?-IW:0, tx=n.t==="shop"?-IW-8:IW+8, an=n.t==="shop"?"end":"start";
   gel("rect",{class:"f",x:ix-2,y:-IH/2-2,width:IW+4,height:IH+4,rx:5},g);
@@ -314,6 +328,30 @@ function gpick(n){
   walk(n.id,1);walk(n.id,-1);
 }
 svg.addEventListener("click",()=>{if(cur)gpick(cur)});
+
+const PEFF={"Quickening Charm":"Early cooldown stone. Builds into Spell Prism.","Enchanted Quiver":"Midgame ranged poke item. Builds into Ballista with Dragon Lance.","Fairy's Trinket":"Very cheap Act 1 caster curio. Builds into Timeless Relic.","Keen Optic":"Cheap range lens. Builds into Telescope with no final scroll.","Pelt of the Old Wolf":"Evasion pelt, no scroll. Builds into Elven Tunic.","Vambrace":"Two Bracers merged. Builds into Apex or Treads of Ermacor.","Broom Handle":"Builds into Penta-Edged Sword.","Vampire Fangs":"Builds into Paladin Sword."};
+const PCOST={"Quickening Charm":2000,"Enchanted Quiver":2700,"Fairy's Trinket":850,"Keen Optic":515,"Pelt of the Old Wolf":1700,"Vambrace":2000};
+const tip=document.getElementById("tip");
+function tipHTML(n){
+  const a=A.find(x=>x[0]===n);
+  const cost=a?a[3]:PCOST[n],eff=a?a[4]:PEFF[n]||"";
+  const parts=a?a[1]:P[n]?P[n].c:[],sc=a?a[2]:P[n]?P[n].s:null;
+  const img=SHOPF[n]?`<img src="img/s_${SHOPF[n]}.png" alt="">`:icon(n);
+  return `<div class="th">${img}<div><b>${esc(n)}</b>${cost?`<div class="num">${cost.toLocaleString()}g</div>`:""}</div></div>${eff?`<p>${esc(eff)}</p>`:""}<div class="strip">${strip(parts,sc)}</div>`;
+}
+let tipFor=null;
+function showTip(el,x,y){
+  const n=el.dataset.tip; if(tipFor!==n){tip.innerHTML=tipHTML(n);tipFor=n}
+  tip.classList.add("on");
+  const r=tip.getBoundingClientRect(),W=innerWidth,Hh=innerHeight;
+  let L=x+14,T=y+14; if(L+r.width>W-8)L=Math.max(8,x-r.width-14); if(T+r.height>Hh-8)T=Math.max(8,y-r.height-14);
+  tip.style.left=L+"px";tip.style.top=T+"px";
+}
+function hideTip(){tip.classList.remove("on");tipFor=null}
+document.addEventListener("pointermove",e=>{if(e.pointerType!=="mouse")return;const el=e.target.closest&&e.target.closest("[data-tip]");el?showTip(el,e.clientX,e.clientY):hideTip()});
+document.addEventListener("click",e=>{const el=e.target.closest&&e.target.closest("[data-tip]");if(el&&(e.pointerType!=="mouse")){const r=el.getBoundingClientRect();tipFor===el.dataset.tip&&tip.classList.contains("on")?hideTip():showTip(el,r.left,r.bottom)}else if(!el)hideTip()},true);
+document.addEventListener("focusin",e=>{const el=e.target.closest&&e.target.closest("[data-tip]");if(el){const r=el.getBoundingClientRect();showTip(el,r.left,r.bottom)}});
+addEventListener("scroll",()=>{if(matchMedia("(hover:none)").matches)hideTip()},{passive:true});
 
 const pick=document.getElementById("pick");
 pick.innerHTML=`<button class="pk" data-h="" aria-pressed="true"><span class="all">All</span><span>All heroes</span></button>`+hs.map(h=>`<button class="pk" data-h="${esc(h)}" aria-pressed="false"><img src="img/h_${HIMG[h]||h.toLowerCase().replace(/ /g,"_")}.png" alt=""><span>${esc(h)}</span></button>`).join("");
