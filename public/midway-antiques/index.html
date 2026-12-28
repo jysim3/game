@@ -83,8 +83,8 @@ section{display:flex;flex-direction:column;gap:12px}
 .pk[aria-pressed="true"] img,.pk[aria-pressed="true"] .all{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary)}
 .pk[aria-pressed="true"]{background:transparent;color:inherit;border:0}
 .pk[aria-pressed="true"] span{color:var(--primary);font-weight:600}
-.picker.on .pk[aria-pressed="false"] img{opacity:.45;filter:grayscale(.6)}
-.pk{position:relative}.pk .a2{position:absolute;top:7px;right:7px;font:600 9px/13px var(--f-body);background:rgba(10,6,16,.8);color:#fff;border-radius:4px;padding:0 4px}
+.pk{position:relative}@media (max-width:600px){.picker{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px 2px}.pk{padding:3px}.pk span{font-size:10px}.pk .all{font-size:13px}}
+.pk .a2{position:absolute;top:7px;right:7px;font:600 9px/13px var(--f-body);background:rgba(10,6,16,.8);color:#fff;border-radius:4px;padding:0 4px}
 summary{cursor:pointer;font:500 13px var(--f-body);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);width:max-content}summary:focus-visible{outline:2px solid var(--primary);outline-offset:3px}#itd[open]{display:flex;flex-direction:column;gap:12px}#itd[open]>*{margin-top:12px}
 .pk:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
 .shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
@@ -111,10 +111,7 @@ summary{cursor:pointer;font:500 13px var(--f-body);padding:7px 14px;border-radiu
 #tip .op{font-size:14px;padding-bottom:14px}
 #tip .grp{padding:4px;gap:4px}
 [data-tip]{cursor:help}
-section{scroll-margin-top:12px}.solo section{scroll-margin-top:100px}
-.solo .picker{position:sticky;top:0;z-index:20;display:flex;overflow-x:auto;background:var(--ground);margin:0 -16px;padding:8px 16px;border-bottom:1px solid var(--line);scrollbar-width:thin}
-.solo .pk{flex:0 0 68px}
-.solo .pk:first-child{position:sticky;left:-8px;z-index:1;background:var(--ground)}
+section{scroll-margin-top:12px}
 .sq{width:48px!important;height:48px!important;object-fit:contain!important}
 .gain{font:500 12px var(--f-mono);color:var(--gold);white-space:nowrap}
 .hb{position:relative;border-radius:12px;overflow:hidden;background:#17111f;color:#fff;display:flex;align-items:flex-end;min-height:200px}
@@ -418,7 +415,7 @@ function souvs(){
 }
 const SV=Object.fromEntries(SOUV.map(s=>[s[0],s]));
 function heroView(){
-  const sec=document.getElementById("hero"),d=HERO[SEL];sec.hidden=!SEL;document.body.classList.toggle("solo",!!SEL);
+  const sec=document.getElementById("hero"),d=HERO[SEL];sec.hidden=!SEL;
   document.getElementById("nan").textContent=SEL?H[SEL].length:25;
   document.getElementById("nsv").textContent=SOUV.filter(s=>!SEL||s[4].includes(SEL)).length;
   if(!SEL)return;
@@ -454,15 +451,13 @@ const pick=document.getElementById("pick");
 pick.innerHTML=`<button class="pk" data-h="" aria-pressed="true"><span class="all">All</span><span>All heroes</span></button>`+hs.map(h=>`<button class="pk" data-h="${esc(h)}" aria-pressed="false"><img src="img/h_${HIMG[h]||h.toLowerCase().replace(/ /g,"_")}.png" alt="">${ACT2.includes(h)?'<i class="a2">Act II</i>':""}<span>${esc(h)}</span></button>`).join("");
 function choose(h){
   SEL=h||null;
-  pick.classList.toggle("on",!!SEL);
   pick.querySelectorAll(".pk").forEach(b=>b.setAttribute("aria-pressed",b.dataset.h===(h||"")));
   heroView();layoutGraph();
   document.getElementById("gk").innerHTML=(SEL?"<span>🏆 extra late-game wins</span><span>🛒 late-game runs that end with it</span>":"")+(SEL&&!H[SEL].includes("Apex")?"":"<span>┄ any one of these</span>");
   souvs();items();
-  const on=pick.querySelector("[aria-pressed=true]");if(SEL)pick.scrollLeft=on.offsetLeft-pick.clientWidth/2+on.offsetWidth/2;
   try{history.replaceState(null,"",SEL?"#"+encodeURIComponent(SEL):location.pathname)}catch(e){}
 }
-pick.addEventListener("click",e=>{const b=e.target.closest(".pk");if(!b)return;choose(b.dataset.h===SEL?"":b.dataset.h);scrollTo(0,0)});
+pick.addEventListener("click",e=>{const b=e.target.closest(".pk");if(!b)return;choose(b.dataset.h===SEL?"":b.dataset.h)});
 choose(decodeURIComponent(location.hash.slice(1))in H?decodeURIComponent(location.hash.slice(1)):"");
 </script>
 </body>
