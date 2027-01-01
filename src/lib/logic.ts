@@ -75,7 +75,8 @@ export type Action =
   | { t: "dice.seal"; round: number; hash: string }
   | { t: "dice.bid"; n: number; face: number }
   | { t: "dice.skip" }
-  | { t: "dice.open" }
+  /** Names the call it challenges, in case a higher one lands first. */
+  | { t: "dice.open"; round: number; n: number; face: number }
   | { t: "dice.reveal"; round: number; dice: number[]; salt: string }
   | { t: "dice.giveUpWaiting" }
   | { t: "king.take"; role: Role }
@@ -253,11 +254,23 @@ export const pickNumber = (random: number) => {
   return roll < ZERO_WEIGHT ? 0 : 1 + Math.floor(roll - ZERO_WEIGHT);
 };
 
+const settleSpin = (t: Table) => {
+  const r = t.roulette;
+  for (const [id, bet] of Object.entries(r.bets ?? {})) {
+    if (betWins(bet.on, r.n!)) pay(t, undefined, id, bet.chips * betPays(bet.on));
+    else pay(t, id, undefined, bet.chips);
+  }
+  r.phase = "done";
+};
+
 // The table -----------------------------------------------------------------
 
 export const roundKey = (t: Table) => `${t.game}:${t[t.game].round}`;
 /** Nothing dealt, bet or shown: the table can offer its invite instead. */
-export const resting = (t: Table) => t[t.game].phase === (t.game === "roulette" ? "bet" : "idle");
+export const resting = (t: Table) =>
+  t.game === "roulette"
+    ? t.roulette.phase === "bet" && !Object.keys(t.roulette.bets ?? {}).length
+    : t[t.game].phase === "idle";
 export const midRound = (t: Table) =>
   t.game === "dice"
     ? t.dice.phase === "bid" || t.dice.phase === "reveal"
@@ -331,6 +344,10 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       if (a.game === t.game) return false;
       // A round may have started since this player looked: ask them again.
       if (midRound(t) && a.ending !== roundKey(t)) return false;
+      // Once hands are being shown the result is decided; nobody can switch away from it.
+      if (t.game === "dice" && d.phase === "reveal") return false;
+      if (t.game === "king" && k.phase === "show") return false;
+      if (r.phase === "spin") settleSpin(t);
       t.game = a.game;
       t.dice = { phase: "idle", round: d.round };
       stopDuel(t);
@@ -376,6 +393,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     case "dice.open":
       if (d.phase !== "bid" || !d.bid || d.bid.by === me || !d.order?.includes(me)) return false;
+      if (d.round !== a.round || d.bid.n !== a.n || d.bid.face !== a.face) return false;
       d.phase = "reveal";
       d.openedBy = me;
       d.openedAt = now;
@@ -493,11 +511,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     case "roulette.settle":
       if (r.phase !== "spin" || now < (r.at ?? 0) + SPIN_MS) return false;
-      for (const [id, bet] of Object.entries(r.bets ?? {})) {
-        if (betWins(bet.on, r.n!)) pay(t, undefined, id, bet.chips * betPays(bet.on));
-        else pay(t, id, undefined, bet.chips);
-      }
-      r.phase = "done";
+      settleSpin(t);
       return true;
     case "roulette.next":
       if (r.phase !== "done") return false;

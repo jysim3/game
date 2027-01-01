@@ -36,7 +36,8 @@ export const localStore: Store = {
   presence: (code, id, cb) => {
     const prefix = `here:${code}:`;
     let leave = () => {};
-    void navigator.locks.request(prefix + id, { mode: "shared" }, () => new Promise<void>((done) => (leave = done)));
+    let closed = false;
+    void navigator.locks.request(prefix + id, { mode: "shared" }, () => new Promise<void>((done) => (closed ? done() : (leave = done))));
     const look = async () => {
       const { held = [] } = await navigator.locks.query();
       cb(new Set(held.flatMap((l) => (l.name?.startsWith(prefix) ? [l.name.slice(prefix.length)] : []))));
@@ -44,6 +45,7 @@ export const localStore: Store = {
     const timer = setInterval(look, 500);
     return () => {
       clearInterval(timer);
+      closed = true;
       leave();
     };
   },

@@ -106,7 +106,7 @@ export function DiceTray({ t, send }: GameProps) {
       )}
       {playing && dice && canReroll(dice) && <button className="btn small" onClick={() => hold(rollDice())}>All different: roll again</button>}
       {d.turn === me && d.bid?.by !== me && <Caller key={`${d.round}-${d.bid?.n}-${d.bid?.face}`} t={t} send={send} />}
-      {playing && d.turn !== me && d.bid && d.bid.by !== me && <button className="btn danger" onClick={() => send({ t: "dice.open" })}>Open</button>}
+      {playing && d.turn !== me && d.bid && d.bid.by !== me && <button className="btn danger" onClick={() => send({ t: "dice.open", round: d.round, n: d.bid!.n, face: d.bid!.face })}>Open</button>}
       {turnSeat?.away && <button className="btn small" onClick={() => send({ t: "dice.skip" })}>Skip {turnSeat.name}</button>}
     </>
   );
@@ -134,7 +134,7 @@ function Caller({ t, send }: Pick<GameProps, "t" | "send">) {
           <button onClick={() => setN(amount + 1)} disabled={amount >= players * 6} aria-label="More">+</button>
         </div>
         <button className="btn" disabled={!ready || !canCall(bid, amount, face, players)} onClick={() => send({ t: "dice.bid", n: amount, face })}>Call</button>
-        {bid && <button className="btn danger" onClick={() => send({ t: "dice.open" })}>Open</button>}
+        {bid && <button className="btn danger" onClick={() => send({ t: "dice.open", round: t.dice.round, n: bid.n, face: bid.face })}>Open</button>}
       </div>
     </div>
   );

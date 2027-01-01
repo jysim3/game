@@ -10,7 +10,7 @@ import { BETS, RouletteCenter, RouletteTray } from "./Roulette";
 export type GameProps = { t: Table; send: Send; code: string };
 
 export function Room({ code }: { code: string }) {
-  const { table: t, send, failed } = useTable(code);
+  const { table: t, send, notice } = useTable(code);
   const [name, setName] = useState(savedName);
   const [sheet, setSheet] = useState(false);
   const [ending, setEnding] = useState<{ game: GameId; round: string }>();
@@ -129,7 +129,7 @@ export function Room({ code }: { code: string }) {
         )}
       </section>
 
-      {failed && <p className="toast" role="alert">That did not go through. Try again.</p>}
+      {notice && <p className="toast" role="alert">{notice}</p>}
       {sheet && (
         <Sheet onClose={() => setSheet(false)} label={`Table ${code}`}>
           <Invite code={code} />

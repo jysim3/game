@@ -25,6 +25,7 @@ const deal = (g: ReturnType<typeof table>, starter = "JY") => {
   g.go(starter, { t: "dice.start" });
   for (const n of g.t.dice.order!) g.go(n, { t: "dice.seal", round: g.t.dice.round, hash: L.seal(hands[n].join(""), S) });
 };
+const open = (g: ReturnType<typeof table>): L.Action => ({ t: "dice.open", round: g.t.dice.round, n: g.t.dice.bid!.n, face: g.t.dice.bid!.face });
 const reveal = (g: ReturnType<typeof table>, n: string, ok = true, dice = hands[n]) =>
   g.go(n, { t: "dice.reveal", round: g.t.dice.round, dice, salt: S }, ok);
 
@@ -35,8 +36,8 @@ test("dice: a call that holds costs the opener, loser starts next", () => {
   g.go("JY", { t: "dice.bid", n: 7, face: 4 });
   g.go("Mei", { t: "dice.bid", n: 7, face: 3 }, false);
   g.go("Mei", { t: "dice.bid", n: 9, face: 4 });
-  g.go("Mei", { t: "dice.open" }, false);
-  g.go("Ana", { t: "dice.open" });
+  g.go("Mei", open(g), false);
+  g.go("Ana", open(g));
   assert.ok(Object.values(g.t.dice.hands!).every((h) => !h.dice), "nobody's dice are in the room before they reveal");
   for (const n of Object.keys(hands)) reveal(g, n);
   assert.equal(g.t.dice.count, 9);
@@ -49,7 +50,7 @@ test("dice: swapped dice are refused", () => {
   const g = table("JY", "Mei");
   deal(g);
   g.go("JY", { t: "dice.bid", n: 3, face: 4 });
-  g.go("Mei", { t: "dice.open" });
+  g.go("Mei", open(g));
   reveal(g, "Mei", false, [4, 4, 4, 4, 4]);
   reveal(g, "Mei");
 });
@@ -65,7 +66,7 @@ test("dice: a phone that vanishes cannot stall the reveal", () => {
   const g = table("JY", "Mei", "Ken");
   deal(g);
   g.go("JY", { t: "dice.bid", n: 2, face: 4 });
-  g.go("Mei", { t: "dice.open" });
+  g.go("Mei", open(g));
   reveal(g, "JY"); reveal(g, "Mei");
   g.go("JY", { t: "dice.giveUpWaiting" }, false);
   g.wait(L.REVEAL_WAIT_MS);
@@ -90,7 +91,7 @@ test("dice: a loser who leaves before the count still pays", () => {
   const g = table("JY", "Mei", "Ken");
   deal(g);
   g.go("JY", { t: "dice.bid", n: 2, face: 4 });
-  g.go("Mei", { t: "dice.open" });
+  g.go("Mei", open(g));
   reveal(g, "JY"); reveal(g, "Mei");
   g.go("Mei", { t: "leave" });
   reveal(g, "Ken");
@@ -137,6 +138,26 @@ test("table: a ninth player gets the chair of somebody away", () => {
   g.go("Mei", { t: "sit", name: "Mei" });
   assert.equal(L.seated(g.t).length, 8);
   assert.equal(g.t.seats!.c.left, true);
+});
+
+test("dice: Open only challenges the call the player saw", () => {
+  const g = table("JY", "Mei", "Ken");
+  deal(g);
+  g.go("JY", { t: "dice.bid", n: 3, face: 2 });
+  const seen = open(g);
+  g.go("Mei", { t: "dice.bid", n: 4, face: 2 });
+  g.go("Ken", seen, false);
+  g.go("Ken", open(g));
+  g.go("Ken", { t: "switch", game: "king", ending: L.roundKey(g.t) }, false);
+});
+test("roulette: switching game mid-spin still pays; a lone bettor keeps the controls", () => {
+  const g = table("JY", "Mei");
+  g.go("JY", { t: "switch", game: "roulette" });
+  g.go("JY", { t: "roulette.bet", on: "black" });
+  assert.equal(L.resting(g.t), false);
+  g.go("JY", { t: "roulette.spin", n: 32 });
+  g.go("JY", { t: "switch", game: "dice", ending: L.roundKey(g.t) });
+  assert.deepEqual(g.chips(), [19, 20]);
 });
 
 const duel = (g: ReturnType<typeof table>, king: L.KCard, joker: L.KCard) => {
@@ -205,7 +226,7 @@ test("table: chips survive a game change; broke players top up; strangers cannot
   const g = table("JY", "Mei");
   deal(g);
   g.go("JY", { t: "dice.bid", n: 9, face: 6 });
-  g.go("Mei", { t: "dice.open" });
+  g.go("Mei", open(g));
   reveal(g, "JY"); reveal(g, "Mei");
   g.go("Mei", { t: "switch", game: "roulette" });
   assert.deepEqual(g.chips(), [18, 22]);

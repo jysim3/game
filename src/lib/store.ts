@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apply, newTable, seal, seated, type Action, type KCard, type Table } from "./logic";
 
 export type Store = {
@@ -60,25 +60,51 @@ export const openTable = async () => {
   }
 };
 
+/** Taps worth explaining when somebody else got there first. */
+const TELL = new Set<Action["t"]>(["switch", "dice.open", "king.take"]);
 export type Send = (a: Action) => void;
 export function useTable(code: string) {
   // undefined: still loading. null: there is no such table.
   const [table, setTable] = useState<Table | null>();
   useEffect(() => store.watch(code, (t) => setTable(t?.gameId === "table" ? t : null)), [code]);
-  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState("");
+  const here = useRef<Set<string>>(new Set());
   const send = useCallback<Send>(
-    (a) =>
-      void store
-        .change(code, (t) => (t?.gameId === "table" ? apply(t, me, a, store.now()) : t))
-        .then(() => setFailed(false), () => setFailed(true)),
+    (a) => {
+      let refused = false;
+      const act = (t: Table | null) => {
+        if (t?.gameId !== "table") return t;
+        // A report that someone is gone may be old by the time it is written: look again.
+        const gone = a.t === "away" && a.away ? a.id : a.t === "dice.skip" ? t.dice.turn : undefined;
+        const next = gone && here.current.has(gone) ? t : apply(t, me, a, store.now());
+        refused = next === t;
+        return next;
+      };
+      store.change(code, act).then(
+        () => refused && TELL.has(a.t) && setNotice("The table moved on. Look again."),
+        () => setNotice("That did not go through. Try again."),
+      );
+    },
     [code],
   );
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // The phones that are here keep everybody's "away" right. A short wait forgives a blip.
-  const [here, setHere] = useState<Set<string>>();
-  useEffect(() => store.presence(code, me, setHere), [code]);
-  const wrong = table && here?.has(me)
-    ? seated(table).filter((s) => here.has(s.id) === !!s.away).map((s) => `${s.id}:${s.away ? "back" : "gone"}`).join()
+  const [hereIds, setHere] = useState<Set<string>>();
+  useEffect(
+    () =>
+      store.presence(code, me, (ids) => {
+        here.current = ids;
+        setHere(ids);
+      }),
+    [code],
+  );
+  const wrong = table && hereIds?.has(me)
+    ? seated(table).filter((s) => hereIds.has(s.id) === !!s.away).map((s) => `${s.id}:${s.away ? "back" : "gone"}`).join()
     : "";
   useEffect(() => {
     if (!wrong) return;
@@ -87,5 +113,5 @@ export function useTable(code: string) {
     }, 1500);
     return () => clearTimeout(timer);
   }, [wrong, send]);
-  return { table, send, failed };
+  return { table, send, notice };
 }

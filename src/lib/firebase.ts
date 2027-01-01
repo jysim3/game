@@ -64,8 +64,8 @@ export const firebaseStore: Store = {
       if (!page) return;
       const mine = page;
       page = undefined;
-      void onDisconnect(mine).cancel();
-      void remove(mine);
+      // Disarm only once the entry is really gone, or a drop in between would leave it behind.
+      void remove(mine).then(() => onDisconnect(mine).cancel());
     };
   },
 };
