@@ -3,12 +3,9 @@ import { initializeApp } from "firebase/app";
 import {
   get,
   getDatabase,
-  limitToLast,
   onDisconnect,
   onValue,
   push,
-  orderByChild,
-  query,
   ref,
   remove,
   runTransaction,
@@ -41,7 +38,8 @@ export const firebaseStore: Store = {
     await runTransaction(ref(db, `room/${code}`), (v: Table | null) => fn(v) ?? null);
   },
   list: async () => {
-    const s = await get(query(ref(db, "room"), orderByChild("lastUpdated"), limitToLast(30)));
+    // No sorting here: a sorted read fails unless the database has an index for it.
+    const s = await get(ref(db, "room"));
     return (s.val() ?? {}) as Record<string, Table>;
   },
   // Kept beside the table, not in it: a dropping connection cancels transactions on any
