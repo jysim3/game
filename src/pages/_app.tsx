@@ -259,7 +259,7 @@ const NavContent = () => {
             content: "Remove all rooms?",
             onConfirm: () => {
               remove(ref(database, "room/"));
-              navigate("/");
+              navigate("/rooms");
             },
           })
         }
