@@ -68,12 +68,12 @@ input::placeholder { color: var(--soft); opacity: 0.7; }
 .hands { display: grid; gap: 5px; max-width: 100%; }
 .hands li { display: grid; grid-template-columns: 44px auto 14px; gap: 7px; align-items: center; font-size: 14px; }
 .hands b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; } .hands em { font-style: normal; color: var(--gold); font-size: 17px; } .hands .row { gap: 3px; }
-.totals { display: flex; gap: 3px; } .totals button { display: grid; justify-items: center; gap: 3px; min-width: 36px; min-height: 58px; padding: 5px 4px; border-radius: 10px; font-size: 20px; line-height: 1; } .totals .on { background: var(--gold); color: var(--on-gold); }
+.totals { display: flex; gap: 1px; } .totals button { display: grid; justify-items: center; gap: 4px; min-width: 28px; min-height: 48px; padding: 4px 2px; border-radius: 8px; font-size: 17px; line-height: 1; } .totals .die { width: 21px; height: 21px; } .totals .on { background: var(--gold); color: var(--on-gold); }
 .hands em { white-space: nowrap; } .hands em .chips { font-size: 13px; } .hands .loser > b { color: #ffb3b0; }
 .switch { display: flex; padding: 3px; border-radius: 13px; background: var(--room); } .switch button { min-height: 44px; padding: 4px 14px; border-radius: 10px; color: var(--soft); font-size: 14px; } .switch .on { background: var(--line); color: var(--ink); }
-/* Six hands or more: a smaller score line, tucked between the seats. */
-.center:has(.hands li:nth-child(6)) { justify-content: flex-end; gap: 7px; } .center:has(.hands li:nth-child(6)) :is(.bid, .count) { font-size: 26px; } .center:has(.hands li:nth-child(6)) .count { min-width: 46px; padding: 2px 8px; } .center:has(.hands li:nth-child(6)) .bid .die { width: 28px; height: 28px; }
-.center:has(.hands li:nth-child(6)) .totals { gap: 1px; } .center:has(.hands li:nth-child(6)) .totals button { min-width: 28px; min-height: 48px; padding: 4px 2px; font-size: 16px; } .center:has(.hands li:nth-child(6)) .totals .die { width: 21px; height: 21px; }
+/* Six hands or more: the list names everybody, so it takes the seats' place until the next roll. */
+.felt:has(.hands li:nth-child(6)) .seat { display: none; } .center:has(.hands li:nth-child(6)) { inset: 16px 30px; }
+.center:has(.hands li:nth-child(6)) { gap: 7px; } .center:has(.hands li:nth-child(6)) :is(.bid, .count) { font-size: 26px; } .center:has(.hands li:nth-child(6)) .count { min-width: 46px; padding: 2px 8px; } .center:has(.hands li:nth-child(6)) .bid .die { width: 28px; height: 28px; }
 .payout { display: flex; gap: 7px; align-items: center; }
 .hand { gap: 7px; } .icon { display: grid; place-items: center; width: 44px; height: 44px; color: var(--soft); }
 .caller { display: grid; gap: 12px; justify-items: center; }

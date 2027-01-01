@@ -145,9 +145,34 @@ async function roulette() {
   await browser.close();
 }
 
+/** No seat may cover a count, on a big phone or a small one. */
+const countsAreClear = async (p) => {
+  for (const [width, height] of [[390, 760], [360, 684]]) {
+    await p.setViewportSize({ width, height });
+    const covered = await p.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect();
+      const felt = box(document.querySelector(".felt"));
+      const list = box(document.querySelector(".center .hands"));
+      if (list.bottom > felt.bottom || box(document.querySelector(".totals")).top < felt.top) return 99;
+      const seats = [...document.querySelectorAll(".seat > *")].map(box).filter((b) => b.width);
+      return [...document.querySelectorAll(".totals button > *")].filter((el) => {
+        const a = box(el);
+        return seats.some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom);
+      }).length;
+    });
+    assert.equal(covered, 0, `${covered} counts covered at ${width}x${height}`);
+  }
+};
+
 /** Eight players on a phone, calling out loud: the most crowded the table gets. */
 async function full() {
   const { jy, mei, table, browser } = await party();
+  await button(jy, "Roll").click();
+  await mei.waitForTimeout(300);
+  await button(mei, "Open").click();
+  await jy.locator(".totals b", { hasText: /\d/ }).first().waitFor();
+  await countsAreClear(jy);
+  await shot(jy, "19-four-small");
   for (const name of ["Ben", "Lin", "Zoe", "Wei"]) {
     const p = await mei.context().newPage();
     await p.goto(jy.url(), { waitUntil: "domcontentloaded" });
@@ -164,6 +189,7 @@ async function full() {
   await button(jy, /I lost/).click();
   await jy.getByRole("button", { name: /die showing 4/ }).click();
   await jy.waitForTimeout(200);
+  await countsAreClear(jy);
   await shot(jy, "16-eight");
   await browser.close();
 }
