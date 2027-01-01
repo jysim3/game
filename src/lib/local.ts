@@ -32,8 +32,19 @@ export const localStore: Store = {
         .filter((k) => k.startsWith("table:"))
         .map((k) => [k.slice(6), read(k.slice(6))!]),
     ),
-  presence: (_code, _id, back) => {
-    back();
-    return () => {};
+  // A lock is let go the moment its tab closes, which is exactly what "here" means.
+  presence: (code, id, cb) => {
+    const prefix = `here:${code}:`;
+    let leave = () => {};
+    void navigator.locks.request(prefix + id, { mode: "shared" }, () => new Promise<void>((done) => (leave = done)));
+    const look = async () => {
+      const { held = [] } = await navigator.locks.query();
+      cb(new Set(held.flatMap((l) => (l.name?.startsWith(prefix) ? [l.name.slice(prefix.length)] : []))));
+    };
+    const timer = setInterval(look, 500);
+    return () => {
+      clearInterval(timer);
+      leave();
+    };
   },
 };

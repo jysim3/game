@@ -1,6 +1,5 @@
-import { useEffect } from "react";
-import { MAX_ROULETTE_BET, SPIN_MS, betPays, betWins, colorOf, pickNumber, seated, type Bet } from "../lib/logic";
-import { me, store } from "../lib/store";
+import { MAX_ROULETTE_BET, betPays, betWins, colorOf, pickNumber, type Bet } from "../lib/logic";
+import { me } from "../lib/store";
 import { Chips } from "./pieces";
 import type { GameProps } from "./Room";
 import { Wheel } from "./Wheel";
@@ -18,14 +17,8 @@ export const BETS: { on: Bet; label: string; han?: string; short: string; tone: 
   { on: "d3", label: "25–36", short: "25–36", tone: "t-gold" },
 ];
 
-export function RouletteCenter({ t, send }: GameProps) {
+export function RouletteCenter({ t }: GameProps) {
   const r = t.roulette;
-  // Every phone watches the clock, so the result never waits for the one that pressed Spin.
-  useEffect(() => {
-    if (r.phase !== "spin") return;
-    const timer = setTimeout(() => send({ t: "roulette.settle" }), Math.max(0, r.at! + SPIN_MS - store.now()) + 150);
-    return () => clearTimeout(timer);
-  }, [r.phase, r.at, send]);
   return (
     <>
       <Wheel size="min(100%, 36dvh)" n={r.n ?? 0} startedAt={r.phase === "spin" ? r.at : undefined} />
@@ -42,9 +35,8 @@ export function RouletteTray({ t, send }: GameProps) {
     return (
       <>
         <ul className="wins">
-          {seated(t).filter((s) => r.bets?.[s.id]).map((s) => {
-            const b = r.bets![s.id];
-            return <li key={s.id}><b>{s.name}</b><Chips plus n={betWins(b.on, r.n!) ? b.chips * betPays(b.on) : -b.chips} /></li>;
+          {Object.entries(r.bets ?? {}).map(([id, b]) => {
+            return <li key={id}><b>{t.seats?.[id]?.name}</b><Chips plus n={betWins(b.on, r.n!) ? b.chips * betPays(b.on) : -b.chips} /></li>;
           })}
         </ul>
         <button className="btn" onClick={() => send({ t: "roulette.next" })}>Next spin</button>

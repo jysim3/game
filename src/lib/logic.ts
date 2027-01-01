@@ -9,7 +9,11 @@ export type Role = "king" | "joker";
 export type KCard = "K" | "J" | "N";
 export type Bet = "red" | "black" | "odd" | "even" | "low" | "high" | "d1" | "d2" | "d3";
 
-export type Seat = { name: string; color: number; order: number; chips: number; away?: boolean };
+/**
+ * Seats are never deleted, so a leaver's chips and locked bets stay on the books.
+ * `away`: the phone is off or elsewhere. `left`: they gave up the chair (always away too).
+ */
+export type Seat = { name: string; color: number; order: number; chips: number; away?: boolean; left?: boolean };
 /** `hash` seals the dice. `dice` only exists once the round is opened. */
 export type Hand = { hash?: string; dice?: number[]; missing?: boolean };
 export type DiceState = {
@@ -62,9 +66,11 @@ export type Table = {
 export type Action =
   | { t: "sit"; name: string }
   | { t: "leave" }
-  | { t: "away"; away: boolean }
+  /** Any phone may report that another came or went; see `useTable`. */
+  | { t: "away"; id: string; away: boolean }
   | { t: "topUp" }
-  | { t: "switch"; game: GameId }
+  /** `ending` names the running round the player agreed to end. */
+  | { t: "switch"; game: GameId; ending?: string }
   | { t: "dice.start" }
   | { t: "dice.seal"; round: number; hash: string }
   | { t: "dice.bid"; n: number; face: number }
@@ -114,8 +120,7 @@ export const seal = (value: string, salt: string) =>
 
 export const seated = (t: Table) =>
   Object.entries(t.seats ?? {})
-    // A phone dropping after it left can write a bare "away" with no seat behind it.
-    .filter(([, s]) => s.name)
+    .filter(([, s]) => !s.left)
     .map(([id, s]) => ({ id, ...s }))
     .sort((a, b) => a.order - b.order);
 export const present = (t: Table) => seated(t).filter((s) => !s.away);
@@ -173,24 +178,16 @@ const settleDice = (t: Table) => {
   d.phase = "done";
 };
 
-const dropFromDice = (t: Table, id: string) => {
-  const d = t.dice;
-  if ((d.phase !== "bid" && d.phase !== "reveal") || !d.order?.includes(id)) return;
-  if (d.phase === "reveal") {
-    if (!d.hands?.[id]?.dice) d.hands = { ...d.hands, [id]: { missing: true } };
-    return settleDice(t);
-  }
-  if (d.turn === id) passTurn(t);
-  d.order = d.order.filter((x) => x !== id);
-  if (d.hands) delete d.hands[id];
-  if (d.order.length < 2 || d.bid?.by === id) t.dice = { phase: "idle", round: d.round };
-};
-
 // King Joker ----------------------------------------------------------------
 
 const roleOf = (k: KingState, id: string): Role | undefined =>
   k.king === id ? "king" : k.joker === id ? "joker" : undefined;
 
+/** A role is only held by somebody who is here; otherwise it is free to take. */
+export const holds = (t: Table, role: Role) => {
+  const id = t.king[role];
+  return !!id && !!t.seats?.[id] && !t.seats[id].away;
+};
 /** Tiles a player still holds: one special and four commoners, less what they played. */
 export const kingHand = (k: KingState, role: Role): KCard[] => {
   const used = (k.past ?? []).map((p) => p[role === "king" ? 0 : 1]);
@@ -258,6 +255,9 @@ export const pickNumber = (random: number) => {
 
 // The table -----------------------------------------------------------------
 
+export const roundKey = (t: Table) => `${t.game}:${t[t.game].round}`;
+/** Nothing dealt, bet or shown: the table can offer its invite instead. */
+export const resting = (t: Table) => t[t.game].phase === (t.game === "roulette" ? "bet" : "idle");
 export const midRound = (t: Table) =>
   t.game === "dice"
     ? t.dice.phase === "bid" || t.dice.phase === "reveal"
@@ -268,7 +268,7 @@ export const midRound = (t: Table) =>
 /** Returns the next table, or the same object when the action is not allowed right now. */
 export function apply(current: Table, me: string, a: Action, now: number): Table {
   const t = structuredClone(current);
-  const seat = t.seats?.[me]?.name ? t.seats[me] : undefined;
+  const seat = t.seats?.[me]?.left ? undefined : t.seats?.[me];
   if (!step(t, me, seat, a, now)) return current;
   t.lastUpdated = now;
   // The database cannot store undefined.
@@ -289,18 +289,25 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       // A full table gives up the seat of somebody who has gone.
       const gone = others.find((s) => s.away);
       if (!gone) return false;
-      removeSeat(t, gone.id);
+      leave(t, gone.id);
     }
     const taken = new Set(seated(t).map((s) => s.color));
     t.seats = {
       ...t.seats,
       [me]: {
         name,
-        chips: START_CHIPS,
+        chips: t.seats?.[me]?.chips ?? START_CHIPS,
         color: [0, 1, 2, 3, 4, 5, 6, 7].find((c) => !taken.has(c)) ?? 0,
         order: Math.max(0, ...others.map((s) => s.order)) + 1,
       },
     };
+    return true;
+  }
+  if (a.t === "away") {
+    const who = t.seats?.[a.id];
+    if (!who || who.left || !!who.away === a.away) return false;
+    if (a.away) who.away = true;
+    else delete who.away;
     return true;
   }
   if (!seat) return false;
@@ -314,12 +321,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
 
   switch (a.t) {
     case "leave":
-      removeSeat(t, me);
-      return true;
-    case "away":
-      if (!!seat.away === a.away) return false;
-      if (a.away) seat.away = true;
-      else delete seat.away;
+      leave(t, me);
       return true;
     case "topUp":
       if (seat.chips > 0) return false;
@@ -327,6 +329,8 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     case "switch":
       if (a.game === t.game) return false;
+      // A round may have started since this player looked: ask them again.
+      if (midRound(t) && a.ending !== roundKey(t)) return false;
       t.game = a.game;
       t.dice = { phase: "idle", round: d.round };
       stopDuel(t);
@@ -360,9 +364,15 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
     }
     case "dice.skip":
       if (d.phase !== "bid" || !d.turn || !t.seats?.[d.turn]?.away) return false;
-      passTurn(t);
-      // Nobody else left to answer the call: the turn cannot come back to the caller.
-      if (d.turn === d.bid?.by) passTurn(t);
+      {
+        const at = d.order!.indexOf(d.turn);
+        const next = [...d.order!.slice(at + 1), ...d.order!.slice(0, at)].find(
+          (id) => id !== d.bid?.by && !t.seats?.[id]?.away,
+        );
+        if (next) d.turn = next;
+        // Nobody is left to answer the call.
+        else t.dice = { phase: "idle", round: d.round };
+      }
       return true;
     case "dice.open":
       if (d.phase !== "bid" || !d.bid || d.bid.by === me || !d.order?.includes(me)) return false;
@@ -387,7 +397,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
 
     case "king.take":
-      if ((k.phase !== "idle" && k.phase !== "done") || k[a.role]) return false;
+      if ((k.phase !== "idle" && k.phase !== "done") || holds(t, a.role)) return false;
       if (roleOf(k, me)) delete k[roleOf(k, me)!];
       k[a.role] = me;
       if (k.bets) delete k.bets[me];
@@ -401,7 +411,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     }
     case "king.start": {
-      if (!roleOf(k, me) || !k.king || !k.joker) return false;
+      if (!roleOf(k, me) || !holds(t, "king") || !holds(t, "joker")) return false;
       if (k.phase !== "idle" && k.phase !== "done") return false;
       // A rematch swaps the sides, as the old game did.
       const again = k.phase === "done";
@@ -453,8 +463,10 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
     }
     case "king.callOff": {
       if (k.phase !== "play" && k.phase !== "show") return false;
-      const gone = [k.king, k.joker].some((id) => !id || !t.seats?.[id] || t.seats[id].away);
+      const gone = !holds(t, "king") || !holds(t, "joker");
       if (!gone && !roleOf(k, me)) return false;
+      if (!holds(t, "king")) delete k.king;
+      if (!holds(t, "joker")) delete k.joker;
       stopDuel(t);
       return true;
     }
@@ -500,13 +512,16 @@ function stopDuelKeepingBets(t: Table) {
   if (bets) t.king.bets = bets;
 }
 
-function removeSeat(t: Table, id: string) {
-  dropFromDice(t, id);
-  if (roleOf(t.king, id)) {
-    delete t.king[roleOf(t.king, id)!];
-    stopDuel(t);
+/** Gives up the chair. Whatever is already locked in still plays out and is paid. */
+function leave(t: Table, id: string) {
+  const { king: k, roulette: r } = t;
+  const role = roleOf(k, id);
+  if (k.phase === "idle" || k.phase === "done") {
+    if (role) delete k[role];
+    if (k.phase === "idle" && k.bets) delete k.bets[id];
+    if (role) stopDuel(t);
   }
-  if (t.king.bets) delete t.king.bets[id];
-  if (t.roulette.bets) delete t.roulette.bets[id];
-  delete t.seats![id];
+  if (r.phase === "bet" && r.bets) delete r.bets[id];
+  t.seats![id].away = true;
+  t.seats![id].left = true;
 }

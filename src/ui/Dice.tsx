@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { DICE_FIXER, REVEAL_WAIT_MS, canCall, canReroll, handCount, seated } from "../lib/logic";
-import { forgetOldSecrets, keepSecret, me, readSecret, rollDice, store } from "../lib/store";
+import { DICE_FIXER, REVEAL_WAIT_MS, canCall, canReroll, handCount, present } from "../lib/logic";
+import { keepSecret, me, readSecret, rollDice, store } from "../lib/store";
 import { Chips, Die } from "./pieces";
 import type { GameProps } from "./Room";
 
@@ -28,11 +28,11 @@ export function DiceCenter({ t }: GameProps) {
         {d.phase === "done" && <span className={`count ${d.winner === d.bid!.by ? "held" : "bust"}`}>{d.count}<span className="sr"> counted</span></span>}
       </div>
       <ul className="hands">
-        {seated(t).filter((s) => d.hands?.[s.id]).map((s) => {
-          const h = d.hands![s.id];
+        {d.order!.filter((id) => d.hands?.[id]).map((id) => {
+          const h = d.hands![id];
           return (
-            <li key={s.id}>
-              <b>{s.name}</b>
+            <li key={id}>
+              <b>{name(id)}</b>
               <span className="row">
                 {h.dice
                   ? h.dice.map((n, i) => <Die key={i} n={n} size={22} dim={n !== face && !(n === 1 && !d.pure)} />)
@@ -50,35 +50,28 @@ export function DiceCenter({ t }: GameProps) {
   );
 }
 
-export function DiceTray({ t, send, code }: GameProps) {
+export function DiceTray({ t, send }: GameProps) {
   const d = t.dice;
   const playing = !!d.order?.includes(me);
-  const key = `${code}:dice:${d.round}`;
   const sealed = d.hands?.[me]?.hash;
-  const [, redraw] = useState(0);
   const [covered, setCovered] = useState(false);
-  const dice = playing ? readSecret<number[]>(key)?.value : undefined;
+  const dice = playing ? readSecret<number[]>(sealed)?.value : undefined;
 
-  const hold = (next: number[]) => {
-    send({ t: "dice.seal", round: d.round, hash: keepSecret(key, next) });
-    redraw((x) => x + 1);
-  };
+  const hold = (next: number[]) => send({ t: "dice.seal", round: d.round, hash: keepSecret(next) });
 
   // Each phone rolls for itself and tells the table only the seal.
   useEffect(() => {
     if (d.phase !== "bid" || !playing || sealed) return;
-    forgetOldSecrets(code, [key]);
-    send({ t: "dice.seal", round: d.round, hash: keepSecret(key, rollDice()) });
+    send({ t: "dice.seal", round: d.round, hash: keepSecret(rollDice()) });
     setCovered(false);
-    redraw((x) => x + 1);
-  }, [d.phase, d.round, playing, sealed, key, code, send]);
+  }, [d.phase, d.round, playing, sealed, send]);
 
   const shown = !!d.hands?.[me]?.dice;
   useEffect(() => {
     if (d.phase !== "reveal" || !sealed || shown) return;
-    const mine = readSecret<number[]>(key);
+    const mine = readSecret<number[]>(sealed);
     if (mine) send({ t: "dice.reveal", round: d.round, dice: mine.value, salt: mine.salt });
-  }, [d.phase, d.round, sealed, shown, key, send]);
+  }, [d.phase, d.round, sealed, shown, send]);
 
   const [late, setLate] = useState(false);
   useEffect(() => {
@@ -89,7 +82,7 @@ export function DiceTray({ t, send, code }: GameProps) {
   }, [d.phase, d.openedAt]);
 
   if (d.phase === "idle" || d.phase === "done")
-    return <button className="btn big" onClick={() => send({ t: "dice.start" })}>Roll</button>;
+    return <button className="btn big" disabled={present(t).length < 2} onClick={() => send({ t: "dice.start" })}>Roll</button>;
   if (d.phase === "reveal")
     return late ? <button className="btn" onClick={() => send({ t: "dice.giveUpWaiting" })}>Count without them</button> : null;
 

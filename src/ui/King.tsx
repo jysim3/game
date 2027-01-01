@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { JOKER_STAKE, KING_STAKE, betsOpen, kingHand, type KCard, type Role } from "../lib/logic";
-import { forgetOldSecrets, keepSecret, me, readSecret } from "../lib/store";
+import { JOKER_STAKE, KING_STAKE, REVEAL_WAIT_MS, betsOpen, holds, kingHand, type KCard, type Role } from "../lib/logic";
+import { keepSecret, me, readSecret } from "../lib/store";
 import { Chips, Tile } from "./pieces";
 import type { GameProps } from "./Room";
 
@@ -37,43 +37,48 @@ export function KingCenter({ t }: GameProps) {
   );
 }
 
-export function KingTray({ t, send, code }: GameProps) {
+export function KingTray({ t, send }: GameProps) {
   const k = t.king;
   const role = ROLES.find((r) => k[r] === me);
-  const key = `${code}:king:${k.round}:${k.turn}`;
   const [picked, setPicked] = useState<number>();
-  const sealed = !!k.sealed?.[me];
+  const sealed = k.sealed?.[me];
   const shown = !!k.shown?.[me];
   useEffect(() => setPicked(undefined), [k.round, k.turn]);
   useEffect(() => {
     if (k.phase !== "show" || !role || shown) return;
-    const mine = readSecret<KCard>(key);
+    const mine = readSecret<KCard>(sealed);
     if (mine) send({ t: "king.show", round: k.round, turn: k.turn!, card: mine.value, salt: mine.salt });
-  }, [k.phase, k.round, k.turn, role, shown, key, send]);
+  }, [k.phase, k.round, k.turn, role, shown, sealed, send]);
+
+  // A tile that will not turn over (a closed tab, a cleared browser) must not hold the table.
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    setStuck(false);
+    if (k.phase !== "show") return;
+    const timer = setTimeout(() => setStuck(true), REVEAL_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [k.phase, k.round, k.turn]);
 
   const idle = k.phase === "idle" || k.phase === "done";
-  const gone = !idle && ROLES.map((r) => k[r]).some((id) => !id || t.seats?.[id]?.away);
+  const gone = !idle && (ROLES.some((r) => !holds(t, r)) || (stuck && !!role));
   const callOff = gone && <button className="btn small quiet" onClick={() => send({ t: "king.callOff" })}>Call off the duel</button>;
 
   if (role && !idle) {
     const hand = kingHand(k, role);
-    const chosen = sealed ? readSecret<KCard>(key)?.value : undefined;
+    const chosen = sealed ? readSecret<KCard>(sealed)?.value : undefined;
     const up = chosen ? hand.indexOf(chosen) : picked;
     return (
       <>
         <div className="row hand tiles">
           {hand.map((c, i) => (
-            <button key={i} className={up === i ? "lift" : ""} aria-pressed={up === i} disabled={sealed} onClick={() => setPicked(i)}><Tile card={c} w={54} /></button>
+            <button key={i} className={up === i ? "lift" : ""} aria-pressed={up === i} disabled={!!sealed} onClick={() => setPicked(i)}><Tile card={c} w={54} /></button>
           ))}
         </div>
         {!sealed && (
           <button
             className="btn"
             disabled={picked === undefined || !hand[picked]}
-            onClick={() => {
-              forgetOldSecrets(code, [key]);
-              send({ t: "king.seal", round: k.round, turn: k.turn!, hash: keepSecret(key, hand[picked!]) });
-            }}
+            onClick={() => send({ t: "king.seal", round: k.round, turn: k.turn!, hash: keepSecret(hand[picked!]) })}
           >
             Play tile
           </button>
@@ -83,7 +88,7 @@ export function KingTray({ t, send, code }: GameProps) {
     );
   }
 
-  const open = ROLES.filter((r) => !k[r]);
+  const open = ROLES.filter((r) => !holds(t, r));
   return (
     <>
       {idle && open.length > 0 && (

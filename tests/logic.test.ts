@@ -73,16 +73,70 @@ test("dice: a phone that vanishes cannot stall the reveal", () => {
   assert.equal(g.t.dice.phase, "done");
   assert.equal(g.t.dice.count, 6);
 });
-test("dice: leaving and going away keep the turn moving", () => {
+const away = (g: ReturnType<typeof table>, id: string, ok = true) => g.go("JY", { t: "away", id, away: true }, ok);
+test("dice: skipping finds somebody who is here, or ends the round", () => {
+  const g = table("JY", "Mei", "Ken", "Ana");
+  deal(g);
+  g.go("JY", { t: "dice.bid", n: 1, face: 2 });
+  g.go("JY", { t: "dice.skip" }, false);
+  away(g, "Mei"); away(g, "Ken");
+  g.go("JY", { t: "dice.skip" });
+  assert.equal(g.t.dice.turn, "Ana");
+  g.go("Ana", { t: "leave" });
+  g.go("JY", { t: "dice.skip" });
+  assert.equal(g.t.dice.phase, "idle");
+});
+test("dice: a loser who leaves before the count still pays", () => {
   const g = table("JY", "Mei", "Ken");
   deal(g);
-  g.go("JY", { t: "leave" });
-  assert.equal(g.t.dice.turn, "Mei");
-  g.go("Mei", { t: "dice.bid", n: 1, face: 2 });
-  g.go("Mei", { t: "dice.skip" }, false);
-  g.go("Ken", { t: "away", away: true });
+  g.go("JY", { t: "dice.bid", n: 2, face: 4 });
+  g.go("Mei", { t: "dice.open" });
+  reveal(g, "JY"); reveal(g, "Mei");
   g.go("Mei", { t: "leave" });
-  assert.equal(g.t.dice.phase, "idle");
+  reveal(g, "Ken");
+  assert.deepEqual(g.chips(), [22, 18, 20]);
+});
+test("leaving keeps locked bets and the same chips on return", () => {
+  const g = table("JY", "Mei", "Ken");
+  g.go("JY", { t: "switch", game: "roulette" });
+  g.go("JY", { t: "roulette.bet", on: "black" });
+  g.go("Mei", { t: "roulette.bet", on: "red" });
+  g.go("Mei", { t: "leave" });
+  assert.equal(g.t.roulette.bets!.Mei, undefined, "an unlocked bet goes with its player");
+  g.go("JY", { t: "roulette.spin", n: 32 });
+  g.go("JY", { t: "leave" });
+  g.wait(L.SPIN_MS);
+  g.go("Ken", { t: "roulette.settle" });
+  g.go("JY", { t: "sit", name: "JY" });
+  assert.deepEqual(g.chips(), [19, 20, 20]);
+});
+test("a round that started meanwhile is not ended by a stale tap", () => {
+  const g = table("JY", "Mei");
+  deal(g);
+  g.go("Mei", { t: "switch", game: "king" }, false);
+  g.go("Mei", { t: "switch", game: "king", ending: "dice:0" }, false);
+  g.go("Mei", { t: "switch", game: "king", ending: L.roundKey(g.t) });
+});
+test("king joker: an absent duelist can be replaced", () => {
+  const g = table("JY", "Mei", "Ken");
+  g.go("JY", { t: "switch", game: "king" });
+  g.go("JY", { t: "king.take", role: "king" });
+  g.go("Mei", { t: "king.take", role: "joker" });
+  g.go("JY", { t: "king.start" });
+  g.go("Ken", { t: "king.callOff" }, false);
+  away(g, "Mei");
+  g.go("Ken", { t: "king.callOff" });
+  g.go("JY", { t: "king.start" }, false);
+  g.go("Ken", { t: "king.take", role: "joker" });
+  g.go("JY", { t: "king.start" });
+});
+test("table: a ninth player gets the chair of somebody away", () => {
+  const g = table("JY", "b", "c", "d", "e", "f", "g", "h");
+  g.go("Mei", { t: "sit", name: "Mei" }, false);
+  away(g, "c");
+  g.go("Mei", { t: "sit", name: "Mei" });
+  assert.equal(L.seated(g.t).length, 8);
+  assert.equal(g.t.seats!.c.left, true);
 });
 
 const duel = (g: ReturnType<typeof table>, king: L.KCard, joker: L.KCard) => {

@@ -6,10 +6,13 @@ import {
   limitToLast,
   onDisconnect,
   onValue,
+  push,
   orderByChild,
   query,
   ref,
+  remove,
   runTransaction,
+  set,
 } from "firebase/database";
 import type { Store } from "./store";
 import type { Table } from "./logic";
@@ -41,15 +44,28 @@ export const firebaseStore: Store = {
     const s = await get(query(ref(db, "room"), orderByChild("lastUpdated"), limitToLast(30)));
     return (s.val() ?? {}) as Record<string, Table>;
   },
-  presence: (code, id, back) => {
-    const away = onDisconnect(ref(db, `room/${code}/seats/${id}/away`));
-    const stop = onValue(ref(db, ".info/connected"), (s) => {
+  // Kept beside the table, not in it: a dropping connection cancels transactions on any
+  // path it writes to. One entry per open page, so closing one of two tabs is not leaving.
+  presence: (code, id, cb) => {
+    const here = ref(db, `room/${code}-here`);
+    let page: ReturnType<typeof push> | undefined;
+    const stopConnection = onValue(ref(db, ".info/connected"), (s) => {
       if (!s.val()) return;
-      void away.set(true).then(back);
+      if (page) void remove(page);
+      const mine = (page = push(ref(db, `room/${code}-here/${id}`)));
+      void onDisconnect(mine)
+        .remove()
+        .then(() => (page === mine ? set(mine, true) : undefined));
     });
+    const stopHere = onValue(here, (s) => cb(new Set(Object.keys(s.val() ?? {}))));
     return () => {
-      stop();
-      void away.cancel();
+      stopConnection();
+      stopHere();
+      if (!page) return;
+      const mine = page;
+      page = undefined;
+      void onDisconnect(mine).cancel();
+      void remove(mine);
     };
   },
 };

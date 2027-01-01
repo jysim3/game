@@ -4,7 +4,7 @@ import { openTable, store } from "../lib/store";
 import { Avatar, Die, GAMES, Tile } from "./pieces";
 import { Wheel } from "./Wheel";
 
-const RECENT_MS = 1000 * 60 * 60 * 6;
+const RECENT_MS = 1000 * 60 * 60 * 2;
 
 export function Lobby() {
   const [tables, setTables] = useState<[string, Table][]>([]);

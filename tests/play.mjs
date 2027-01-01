@@ -118,6 +118,10 @@ async function roulette() {
   await jy.close();
   await mei.waitForTimeout(2500);
   await shot(mei, "11-spin");
+  // Everybody but Mei drops. Her phone alone must still finish the round.
+  await Promise.all([ken.close(), ana.close()]);
+  await mei.locator(".seat.away").nth(2).waitFor();
+  await shot(mei, "17-only-mei");
   assert.equal(await button(mei, "Next spin").count(), 0);
   // Skip the rest of the 21.6 second spin.
   await mei.clock.fastForward(20_000);
@@ -128,10 +132,7 @@ async function roulette() {
   await mei.setViewportSize({ width: 1280, height: 800 });
   await shot(mei, "13-desktop");
   await button(mei, "Dice").click();
-  await button(mei, "Roll").click();
-  await button(mei, "Roulette").click();
-  await shot(mei, "14-end-round");
-  await mei.keyboard.press("Escape");
+  await shot(mei, "14-alone-again");
   await mei.setViewportSize({ width: 360, height: 600 });
   await mei.waitForTimeout(200);
   await shot(mei, "15-small");

@@ -1,6 +1,6 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { betsOpen, midRound, present, seated, type GameId, type Table } from "../lib/logic";
+import { SPIN_MS, betsOpen, midRound, present, resting, roundKey, seated, type GameId, type Table } from "../lib/logic";
 import { me, savedName, saveName, store, useTable, type Send } from "../lib/store";
 import { DiceCenter, DiceTray } from "./Dice";
 import { KingCenter, KingTray } from "./King";
@@ -10,11 +10,11 @@ import { BETS, RouletteCenter, RouletteTray } from "./Roulette";
 export type GameProps = { t: Table; send: Send; code: string };
 
 export function Room({ code }: { code: string }) {
-  const { table: t, send } = useTable(code);
+  const { table: t, send, failed } = useTable(code);
   const [name, setName] = useState(savedName);
   const [sheet, setSheet] = useState(false);
-  const [ending, setEnding] = useState<GameId>();
-  const mySeat = t?.seats?.[me]?.name ? t.seats[me] : undefined;
+  const [ending, setEnding] = useState<{ game: GameId; round: string }>();
+  const mySeat = t?.seats?.[me]?.left ? undefined : t?.seats?.[me];
   const sitting = !!mySeat;
   const loaded = !!t;
 
@@ -26,10 +26,13 @@ export function Room({ code }: { code: string }) {
     if (savedName()) send({ t: "sit", name: savedName() });
   }, [loaded, send]);
 
-  useEffect(
-    () => (sitting ? store.presence(code, me, () => send({ t: "away", away: false })) : undefined),
-    [sitting, code, send],
-  );
+  // Every phone watches the clock, so a spin never waits for the one that pressed Spin.
+  const spinAt = t?.game === "roulette" && t.roulette.phase === "spin" ? t.roulette.at : undefined;
+  useEffect(() => {
+    if (spinAt === undefined || !sitting) return;
+    const timer = setTimeout(() => send({ t: "roulette.settle" }), Math.max(0, spinAt + SPIN_MS - store.now()) + 150);
+    return () => clearTimeout(timer);
+  }, [spinAt, sitting, send]);
 
   if (t === undefined) return <main className="blank" aria-busy="true" aria-label="Loading the table" />;
   if (t === null)
@@ -44,10 +47,10 @@ export function Room({ code }: { code: string }) {
   const mine = everyone.findIndex((s) => s.id === me);
   // Everybody sees themselves at the bottom, with the others in turn order from the left.
   const others = mine < 0 ? everyone : [...everyone.slice(mine + 1), ...everyone.slice(0, mine)];
-  const alone = present(t).length < 2;
+  const alone = present(t).length < 2 && resting(t);
   const pick = (game: GameId) => {
     if (game === t.game) return;
-    if (midRound(t)) setEnding(game);
+    if (midRound(t)) setEnding({ game, round: roundKey(t) });
     else send({ t: "switch", game });
   };
   const props = { t, send, code };
@@ -126,6 +129,7 @@ export function Room({ code }: { code: string }) {
         )}
       </section>
 
+      {failed && <p className="toast" role="alert">That did not go through. Try again.</p>}
       {sheet && (
         <Sheet onClose={() => setSheet(false)} label={`Table ${code}`}>
           <Invite code={code} />
@@ -138,11 +142,11 @@ export function Room({ code }: { code: string }) {
           <button
             className="btn"
             onClick={() => {
-              send({ t: "switch", game: ending });
+              send({ t: "switch", game: ending.game, ending: ending.round });
               setEnding(undefined);
             }}
           >
-            Play {GAMES.find((g) => g.id === ending)!.name}
+            Play {GAMES.find((g) => g.id === ending.game)!.name}
           </button>
           <button className="btn quiet" onClick={() => setEnding(undefined)}>Keep playing</button>
         </Sheet>
