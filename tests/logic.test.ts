@@ -154,11 +154,29 @@ test("dice: spoken calls need nothing typed, and the loser owns up", () => {
   assert.equal(g.t.dice.phase, "done");
   assert.deepEqual(g.chips(), [20, 20, 20]);
   g.go("JY", { t: "dice.pure", pure: true });
-  g.go("Mei", { t: "dice.lost" });
-  g.go("Ken", { t: "dice.lost" }, false);
+  g.go("Mei", { t: "dice.lost", round: 0, lost: true }, false);
+  g.go("Mei", { t: "dice.lost", round: 1, lost: true });
+  g.go("Mei", { t: "dice.lost", round: 1, lost: true }, false);
+  g.go("Ken", { t: "dice.lost", round: 1, lost: true }, false);
   assert.deepEqual(g.chips(), [20, 18, 20]);
-  g.go("Mei", { t: "dice.lost" });
+  g.go("Mei", { t: "dice.lost", round: 1, lost: false });
   assert.deepEqual(g.chips(), [20, 20, 20]);
+  g.t.seats!.Mei.chips = 2;
+  g.go("Mei", { t: "dice.lost", round: 1, lost: true });
+  g.go("Mei", { t: "topUp" });
+  g.go("Mei", { t: "dice.lost", round: 1, lost: false }, false);
+});
+test("dice: newcomers can roll when everybody dealt in has gone", () => {
+  const g = table("JY", "Mei", "Ken", "Ana");
+  away(g, "Ken"); away(g, "Ana");
+  g.go("JY", { t: "dice.start" });
+  g.go("JY", { t: "leave" });
+  g.go("Ken", { t: "away", id: "Ken", away: false });
+  g.go("Ken", { t: "dice.start" }, false);
+  g.go("Mei", { t: "leave" });
+  g.go("Ana", { t: "away", id: "Ana", away: false });
+  g.go("Ana", { t: "dice.start" });
+  assert.deepEqual(g.t.dice.order, ["Ken", "Ana"]);
 });
 test("dice: Open only challenges the call the player saw", () => {
   const g = table("JY", "Mei", "Ken");

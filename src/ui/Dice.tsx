@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DICE_FIXER, DICE_STAKE, REVEAL_WAIT_MS, canCall, canReroll, handCount, present } from "../lib/logic";
+import { DICE_FIXER, DICE_STAKE, REVEAL_WAIT_MS, abandoned, canCall, canReroll, handCount, present } from "../lib/logic";
 import { keepSecret, me, readSecret, rollDice, store } from "../lib/store";
 import { Chips, Die } from "./pieces";
 import type { GameProps } from "./Room";
@@ -123,7 +123,7 @@ export function DiceTray({ t, send }: GameProps) {
     return () => clearTimeout(timer);
   }, [d.phase, d.openedAt]);
 
-  if (d.phase === "idle" || d.phase === "done") {
+  if (d.phase === "idle" || d.phase === "done" || abandoned(t)) {
     const lost = d.loser === me;
     return (
       <>
@@ -131,7 +131,7 @@ export function DiceTray({ t, send }: GameProps) {
           <div className="row">
             <Wild pure={!!d.pure} send={send} />
             {playing && (!d.loser || lost) && (
-              <button className={lost ? "btn small" : "btn small quiet"} aria-pressed={lost} onClick={() => send({ t: "dice.lost" })}>I lost <Chips n={-DICE_STAKE} /></button>
+              <button className={lost ? "btn small" : "btn small quiet"} aria-pressed={lost} disabled={d.final} onClick={() => send({ t: "dice.lost", round: d.round, lost: !lost })}>I lost <Chips n={-DICE_STAKE} /></button>
             )}
           </div>
         )}

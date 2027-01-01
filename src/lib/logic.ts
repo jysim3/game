@@ -33,6 +33,8 @@ export type DiceState = {
   winner?: string;
   loser?: string;
   paid?: number;
+  /** The loser has topped up since, so the loss can no longer be taken back. */
+  final?: boolean;
 };
 export type KingState = {
   phase: "idle" | "play" | "show" | "done";
@@ -81,7 +83,7 @@ export type Action =
   | { t: "dice.bid"; n: number; face: number }
   | { t: "dice.skip" }
   | { t: "dice.pure"; pure: boolean }
-  | { t: "dice.lost" }
+  | { t: "dice.lost"; round: number; lost: boolean }
   /** Names the call it challenges, in case a higher one lands first. Spoken calls are 0 x 0. */
   | { t: "dice.open"; round: number; n: number; face: number }
   | { t: "dice.reveal"; round: number; dice: number[]; salt: string }
@@ -164,6 +166,10 @@ const pay = (t: Table, from: string | undefined, to: string | undefined, amount:
   if (taker) taker.chips += paid;
   return paid;
 };
+
+/** Everybody who was dealt in has gone, so whoever is here may roll afresh. */
+export const abandoned = (t: Table) =>
+  t.dice.phase === "bid" && !t.dice.order?.some((id) => t.seats?.[id] && !t.seats[id].away);
 
 const passTurn = (t: Table) => {
   const { order = [], turn } = t.dice;
@@ -350,6 +356,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
     case "topUp":
       if (seat.chips > 0) return false;
       seat.chips = TOP_UP;
+      if (d.loser === me) d.final = true;
       return true;
     case "switch":
       if (a.game === t.game) return false;
@@ -376,7 +383,9 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
     case "dice.lost":
       // The table did not hear the calls, so the loser owns up. Tapping again takes it back.
       if (d.typed || d.phase !== "done" || !d.order?.includes(me)) return false;
+      if (d.round !== a.round || (d.loser === me) === a.lost) return false;
       if (d.loser === me) {
+        if (d.final) return false;
         seat.chips += d.paid ?? 0;
         delete d.loser;
         delete d.paid;
@@ -388,7 +397,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     case "dice.start": {
       const order = present(t).map((s) => s.id);
-      if ((d.phase !== "idle" && d.phase !== "done") || order.length < 2) return false;
+      if ((d.phase !== "idle" && d.phase !== "done" && !abandoned(t)) || order.length < 2) return false;
       const first = d.loser && order.includes(d.loser) ? d.loser : me;
       t.dice = {
         phase: "bid",
