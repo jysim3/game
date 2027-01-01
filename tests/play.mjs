@@ -10,11 +10,12 @@ import { createRequire } from "node:module";
 
 const [, , playwright, out] = process.argv;
 const { chromium } = createRequire(import.meta.url)(playwright);
-const executablePath = globSync(
-  `${process.env.HOME}/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`,
-).pop();
+// The headless shell draws every tab; full Chrome slows background tabs to a frame a second.
+const cache = `${process.env.HOME}/.cache/ms-playwright`;
+const executablePath =
+  globSync(`${cache}/chromium_headless_shell-*/*/*headless*shell`).pop() ??
+  globSync(`${cache}/chromium-*/chrome-linux64/chrome`).pop();
 
-const browser = await chromium.launch({ executablePath });
 const errors = [];
 const outside = [];
 const shot = (p, name) => p.screenshot({ path: `${out}/${name}.png` });
@@ -26,6 +27,7 @@ const sit = async (p, name) => {
 
 /** A fresh browser with JY, Mei, Ken and Ana around one table. */
 async function party(before = async () => {}) {
+  const browser = await chromium.launch({ executablePath });
   const ctx = await browser.newContext({ viewport: { width: 390, height: 760 }, deviceScaleFactor: 2 });
   ctx.setDefaultTimeout(8000);
   await ctx.route(/firebaseio|firebasedatabase|googleapis\.com\/(?!css)/, (r) => {
@@ -36,7 +38,7 @@ async function party(before = async () => {}) {
     const p = await ctx.newPage();
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-    await p.goto(url);
+    await p.goto(url, { waitUntil: "domcontentloaded" });
     return p;
   };
   const jy = await open("http://127.0.0.1:5199/rooms");
@@ -54,11 +56,11 @@ async function party(before = async () => {}) {
   }
   const table = () =>
     rest[0].evaluate(() => JSON.parse(Object.entries(localStorage).find(([k]) => k.startsWith("table:"))[1]));
-  return { jy, mei: rest[0], ken: rest[1], ana: rest[2], table };
+  return { jy, mei: rest[0], ken: rest[1], ana: rest[2], table, browser };
 }
 
 async function dice() {
-  const { jy, mei, ana, table } = await party((p, name) => shot(p, name === "lobby" ? "01-lobby" : "02-alone"));
+  const { jy, mei, ana, table, browser } = await party((p, name) => shot(p, name === "lobby" ? "01-lobby" : "02-alone"));
   await button(jy, "Roll").click();
   await jy.waitForTimeout(400);
   await shot(jy, "03-first-call");
@@ -73,10 +75,11 @@ async function dice() {
   await jy.waitForTimeout(500);
   await shot(jy, "06-reveal");
   assert.equal((await table()).dice.phase, "done");
+  await browser.close();
 }
 
 async function king() {
-  const { jy, mei, ken, ana, table } = await party();
+  const { jy, mei, ken, ana, table, browser } = await party();
   await button(jy, "King Joker").click();
   await button(jy, "Be King").click();
   await button(mei, "Be Joker").click();
@@ -99,11 +102,12 @@ async function king() {
   await jy.waitForTimeout(700);
   await shot(jy, "09-king-done");
   assert.equal((await table()).king.won, "joker");
+  await browser.close();
 }
 
 // The phone that spins closes straight away; the result must still come.
 async function roulette() {
-  const { jy, mei, ken, ana } = await party();
+  const { jy, mei, ken, ana, browser } = await party();
   await button(jy, "Roulette").click();
   await button(jy, /^Red/).click();
   await button(jy, /^Red/).click();
@@ -137,14 +141,15 @@ async function roulette() {
   await mei.waitForTimeout(200);
   await shot(mei, "15-small");
   assert.equal(await mei.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+  await browser.close();
 }
 
 /** Eight players on a phone: the most crowded the table gets. */
 async function full() {
-  const { jy, mei, table } = await party();
+  const { jy, mei, table, browser } = await party();
   for (const name of ["Ben", "Lin", "Zoe", "Wei"]) {
     const p = await mei.context().newPage();
-    await p.goto(jy.url());
+    await p.goto(jy.url(), { waitUntil: "domcontentloaded" });
     await sit(p, name);
     await jy.getByText(name, { exact: true }).first().waitFor();
   }
@@ -154,10 +159,15 @@ async function full() {
   await jy.waitForTimeout(700);
   assert.equal((await table()).dice.phase, "done");
   await shot(jy, "16-eight");
+  await browser.close();
 }
 
-await Promise.all([dice(), king(), roulette(), full()]);
+const timed = async (play) => {
+  const start = performance.now();
+  await play();
+  console.log(`${play.name}: ${((performance.now() - start) / 1000).toFixed(1)}s`);
+};
+await Promise.all([dice, king, roulette, full].map(timed));
 assert.deepEqual(outside, []);
 assert.deepEqual(errors, []);
-await browser.close();
 console.log("all three games played");
