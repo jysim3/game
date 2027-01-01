@@ -24,5 +24,5 @@ const roomsFallback: Plugin = {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), roomsFallback],
-  build: { rollupOptions: { input: ['index.html', 'rooms.html'] } },
+  build: { target: 'es2022', rollupOptions: { input: ['index.html', 'rooms.html'] } },
 })

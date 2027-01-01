@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import * as L from "../src/lib/logic.ts";
+
+const S = "salt";
+/** What the database does on a round trip: empty objects and arrays vanish. */
+const store = (v: unknown): unknown => {
+  if (!v || typeof v !== "object") return v;
+  const e = Object.entries(v).map(([k, x]) => [k, store(x)] as const).filter(([, x]) => x !== undefined && x !== null);
+  if (!e.length) return undefined;
+  return Array.isArray(v) ? e.map(([, x]) => x) : Object.fromEntries(e);
+};
+const table = (...names: string[]) => {
+  let t = L.newTable(0), now = 1;
+  const go = (me: string, a: L.Action, ok = true) => {
+    const next = L.apply(t, me, a, now++);
+    assert.equal(next !== t, ok, `${me} ${JSON.stringify(a)} should ${ok ? "" : "not "}be allowed`);
+    t = store(next) as L.Table;
+  };
+  for (const n of names) go(n, { t: "sit", name: n });
+  return { go, get t() { return t; }, chips: () => names.map((n) => t.seats![n].chips), wait: (ms: number) => void (now += ms) };
+};
+const hands: Record<string, number[]> = { JY: [4, 4, 1, 6, 4], Mei: [4, 2, 2, 5, 1], Ken: [3, 4, 6, 6, 2], Ana: [5, 1, 3, 3, 4] };
+const deal = (g: ReturnType<typeof table>, starter = "JY") => {
+  g.go(starter, { t: "dice.start" });
+  for (const n of g.t.dice.order!) g.go(n, { t: "dice.seal", round: g.t.dice.round, hash: L.seal(hands[n].join(""), S) });
+};
+const reveal = (g: ReturnType<typeof table>, n: string, ok = true, dice = hands[n]) =>
+  g.go(n, { t: "dice.reveal", round: g.t.dice.round, dice, salt: S }, ok);
+
+test("dice: a call that holds costs the opener, loser starts next", () => {
+  const g = table("JY", "Mei", "Ken", "Ana");
+  deal(g);
+  g.go("Mei", { t: "dice.bid", n: 5, face: 4 }, false);
+  g.go("JY", { t: "dice.bid", n: 7, face: 4 });
+  g.go("Mei", { t: "dice.bid", n: 7, face: 3 }, false);
+  g.go("Mei", { t: "dice.bid", n: 9, face: 4 });
+  g.go("Mei", { t: "dice.open" }, false);
+  g.go("Ana", { t: "dice.open" });
+  assert.ok(Object.values(g.t.dice.hands!).every((h) => !h.dice), "nobody's dice are in the room before they reveal");
+  for (const n of Object.keys(hands)) reveal(g, n);
+  assert.equal(g.t.dice.count, 9);
+  assert.equal(g.t.dice.winner, "Mei");
+  assert.deepEqual(g.chips(), [20, 22, 20, 18]);
+  g.go("Ken", { t: "dice.start" });
+  assert.equal(g.t.dice.turn, "Ana");
+});
+test("dice: swapped dice are refused", () => {
+  const g = table("JY", "Mei");
+  deal(g);
+  g.go("JY", { t: "dice.bid", n: 3, face: 4 });
+  g.go("Mei", { t: "dice.open" });
+  reveal(g, "Mei", false, [4, 4, 4, 4, 4]);
+  reveal(g, "Mei");
+});
+test("dice: ones wild, pure after ones are called, five alike is six", () => {
+  assert.equal(L.handCount([1, 4, 4, 2, 3], 4, false), 3);
+  assert.equal(L.handCount([1, 4, 4, 2, 3], 4, true), 2);
+  assert.equal(L.handCount([1, 1, 4, 4, 4], 4, false), 6);
+  assert.equal(L.handCount([1, 1, 1, 1, 1], 1, true), 6);
+  assert.ok(L.canCall({ n: 3, face: 6, by: "x" }, 3, 1, 2));
+  assert.ok(!L.canCall({ n: 3, face: 1, by: "x" }, 3, 6, 2));
+});
+test("dice: a phone that vanishes cannot stall the reveal", () => {
+  const g = table("JY", "Mei", "Ken");
+  deal(g);
+  g.go("JY", { t: "dice.bid", n: 2, face: 4 });
+  g.go("Mei", { t: "dice.open" });
+  reveal(g, "JY"); reveal(g, "Mei");
+  g.go("JY", { t: "dice.giveUpWaiting" }, false);
+  g.wait(L.REVEAL_WAIT_MS);
+  g.go("JY", { t: "dice.giveUpWaiting" });
+  assert.equal(g.t.dice.phase, "done");
+  assert.equal(g.t.dice.count, 6);
+});
+test("dice: leaving and going away keep the turn moving", () => {
+  const g = table("JY", "Mei", "Ken");
+  deal(g);
+  g.go("JY", { t: "leave" });
+  assert.equal(g.t.dice.turn, "Mei");
+  g.go("Mei", { t: "dice.bid", n: 1, face: 2 });
+  g.go("Mei", { t: "dice.skip" }, false);
+  g.go("Ken", { t: "away", away: true });
+  g.go("Mei", { t: "leave" });
+  assert.equal(g.t.dice.phase, "idle");
+});
+
+const duel = (g: ReturnType<typeof table>, king: L.KCard, joker: L.KCard) => {
+  const { round, turn, king: k, joker: j } = g.t.king;
+  g.go(k!, { t: "king.seal", round, turn: turn!, hash: L.seal(king, S) });
+  g.go(k!, { t: "king.show", round, turn: turn!, card: king, salt: S }, false);
+  g.go(j!, { t: "king.seal", round, turn: turn!, hash: L.seal(joker, S) });
+  g.go(k!, { t: "king.show", round, turn: turn!, card: king, salt: S });
+  g.go(j!, { t: "king.show", round, turn: turn!, card: joker, salt: S });
+};
+test("king joker: who beats whom, chips, side bets and the swap", () => {
+  const g = table("JY", "Mei", "Ken", "Ana");
+  g.go("Ken", { t: "switch", game: "king" });
+  g.go("JY", { t: "king.take", role: "king" });
+  g.go("Mei", { t: "king.take", role: "king" }, false);
+  g.go("Mei", { t: "king.take", role: "joker" });
+  g.go("Ken", { t: "king.bet", on: "joker" });
+  g.go("JY", { t: "king.start" });
+  g.go("Ana", { t: "king.bet", on: "king" });
+  g.go("JY", { t: "king.bet", on: "king" }, false);
+  duel(g, "N", "N");
+  assert.equal(g.t.king.turn, 2);
+  g.go("Ana", { t: "king.bet", on: "joker" }, false);
+  duel(g, "K", "J");
+  assert.equal(g.t.king.won, "joker");
+  assert.deepEqual(g.chips(), [16, 24, 24, 16]);
+  g.go("Mei", { t: "king.start" });
+  assert.equal(g.t.king.king, "Mei");
+  assert.equal(L.duel("K", "N"), "king");
+  assert.equal(L.duel("N", "J"), "king");
+});
+test("king joker: always ends by turn five", () => {
+  const g = table("JY", "Mei");
+  g.go("JY", { t: "switch", game: "king" });
+  g.go("JY", { t: "king.take", role: "king" });
+  g.go("Mei", { t: "king.take", role: "joker" });
+  g.go("JY", { t: "king.start" });
+  for (let i = 0; i < 4; i++) duel(g, "N", "N");
+  assert.deepEqual(L.kingHand(g.t.king, "king"), ["K"]);
+  duel(g, "K", "J");
+  assert.equal(g.t.king.phase, "done");
+});
+test("roulette: any phone can settle, once, and never early", () => {
+  const g = table("JY", "Mei", "Ken");
+  g.go("JY", { t: "switch", game: "roulette" });
+  g.go("JY", { t: "roulette.spin", n: 32 }, false);
+  g.go("JY", { t: "roulette.bet", on: "red" });
+  g.go("JY", { t: "roulette.bet", on: "red" });
+  g.go("Mei", { t: "roulette.bet", on: "odd" });
+  g.go("Ken", { t: "roulette.bet", on: "d3" });
+  g.go("JY", { t: "roulette.spin", n: 32 });
+  g.go("Mei", { t: "roulette.bet", on: "even" }, false);
+  g.go("Mei", { t: "roulette.settle" }, false);
+  g.wait(L.SPIN_MS);
+  g.go("Mei", { t: "roulette.settle" });
+  g.go("JY", { t: "roulette.settle" }, false);
+  assert.deepEqual(g.chips(), [22, 19, 22]);
+});
+test("roulette: the draw covers 0 to 36 and nothing else", () => {
+  assert.equal(L.pickNumber(0), 0);
+  assert.equal(L.pickNumber(0.9999999), 36);
+  const seen = new Set(Array.from({ length: 4900 }, (_, i) => L.pickNumber(i / 4900)));
+  assert.equal(seen.size, 37);
+});
+test("table: chips survive a game change; broke players top up; strangers cannot act", () => {
+  const g = table("JY", "Mei");
+  deal(g);
+  g.go("JY", { t: "dice.bid", n: 9, face: 6 });
+  g.go("Mei", { t: "dice.open" });
+  reveal(g, "JY"); reveal(g, "Mei");
+  g.go("Mei", { t: "switch", game: "roulette" });
+  assert.deepEqual(g.chips(), [18, 22]);
+  g.go("JY", { t: "topUp" }, false);
+  g.go("Nobody", { t: "switch", game: "dice" }, false);
+});
