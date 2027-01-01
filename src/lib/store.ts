@@ -61,7 +61,7 @@ export const openTable = async () => {
 };
 
 /** Taps worth explaining when somebody else got there first. */
-const TELL = new Set<Action["t"]>(["switch", "dice.open", "dice.lost", "king.take"]);
+const TELL = new Set<Action["t"]>(["switch", "dice.open", "dice.lost", "dice.pure", "king.take"]);
 export type Send = (a: Action) => void;
 export function useTable(code: string) {
   // undefined: still loading. null: there is no such table.

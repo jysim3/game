@@ -51,8 +51,8 @@ export function DiceCenter({ t }: GameProps) {
   );
 }
 
-const Wild = ({ pure, send }: { pure: boolean; send: GameProps["send"] }) => (
-  <button className="btn small quiet" aria-pressed={!pure} onClick={() => send({ t: "dice.pure", pure: !pure })}>
+const Wild = ({ round, pure, send }: { round: number; pure: boolean; send: GameProps["send"] }) => (
+  <button className="btn small quiet" aria-pressed={!pure} onClick={() => send({ t: "dice.pure", round, pure: !pure })}>
     <Die n={1} size={22} /> {pure ? "not wild" : "wild"}
   </button>
 );
@@ -129,9 +129,9 @@ export function DiceTray({ t, send }: GameProps) {
       <>
         {d.phase === "done" && !d.typed && (
           <div className="row">
-            <Wild pure={!!d.pure} send={send} />
+            <Wild round={d.round} pure={!!d.pure} send={send} />
             {playing && (!d.loser || lost) && (
-              <button className={lost ? "btn small" : "btn small quiet"} aria-pressed={lost} disabled={d.final} onClick={() => send({ t: "dice.lost", round: d.round, lost: !lost })}>I lost <Chips n={-DICE_STAKE} /></button>
+              <button className={lost ? "btn small" : "btn small quiet"} aria-pressed={lost} disabled={d.final} onClick={() => send({ t: "dice.lost", round: d.round, lost: !lost })}>I lost <Chips n={-(lost ? (d.paid ?? 0) : Math.min(DICE_STAKE, t.seats?.[me]?.chips ?? 0))} /></button>
             )}
           </div>
         )}

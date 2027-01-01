@@ -82,7 +82,7 @@ export type Action =
   | { t: "dice.seal"; round: number; hash: string }
   | { t: "dice.bid"; n: number; face: number }
   | { t: "dice.skip" }
-  | { t: "dice.pure"; pure: boolean }
+  | { t: "dice.pure"; round: number; pure: boolean }
   | { t: "dice.lost"; round: number; lost: boolean }
   /** Names the call it challenges, in case a higher one lands first. Spoken calls are 0 x 0. */
   | { t: "dice.open"; round: number; n: number; face: number }
@@ -373,11 +373,12 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
 
     case "dice.typed":
-      if (!!t.typed === a.typed || midRound(t)) return false;
+      if (!!t.typed === a.typed || (midRound(t) && !abandoned(t))) return false;
       t.typed = a.typed;
       return true;
     case "dice.pure":
-      if (d.typed || (d.phase !== "reveal" && d.phase !== "done") || !!d.pure === a.pure) return false;
+      if (d.typed || d.round !== a.round || (d.phase !== "reveal" && d.phase !== "done")) return false;
+      if (!!d.pure === a.pure) return false;
       d.pure = a.pure;
       return true;
     case "dice.lost":

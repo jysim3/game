@@ -153,7 +153,8 @@ test("dice: spoken calls need nothing typed, and the loser owns up", () => {
   for (const n of ["JY", "Mei", "Ken"]) reveal(g, n);
   assert.equal(g.t.dice.phase, "done");
   assert.deepEqual(g.chips(), [20, 20, 20]);
-  g.go("JY", { t: "dice.pure", pure: true });
+  g.go("JY", { t: "dice.pure", round: 0, pure: true }, false);
+  g.go("JY", { t: "dice.pure", round: 1, pure: true });
   g.go("Mei", { t: "dice.lost", round: 0, lost: true }, false);
   g.go("Mei", { t: "dice.lost", round: 1, lost: true });
   g.go("Mei", { t: "dice.lost", round: 1, lost: true }, false);
@@ -175,7 +176,9 @@ test("dice: newcomers can roll when everybody dealt in has gone", () => {
   g.go("Ken", { t: "dice.start" }, false);
   g.go("Mei", { t: "leave" });
   g.go("Ana", { t: "away", id: "Ana", away: false });
+  g.go("Ana", { t: "dice.typed", typed: true });
   g.go("Ana", { t: "dice.start" });
+  assert.equal(g.t.dice.typed, true);
   assert.deepEqual(g.t.dice.order, ["Ken", "Ana"]);
 });
 test("dice: Open only challenges the call the player saw", () => {
