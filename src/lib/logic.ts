@@ -20,10 +20,12 @@ export type DiceState = {
   phase: "idle" | "bid" | "reveal" | "done";
   round: number;
   order?: string[];
+  /** Calls are tapped in this round. Otherwise they are spoken, and the table only counts. */
+  typed?: boolean;
   hands?: Record<string, Hand>;
   turn?: string;
   bid?: { n: number; face: number; by: string };
-  /** Somebody called ones, so ones stop being wild for this round. */
+  /** Ones are not wild: somebody called ones, or the players said so. */
   pure?: boolean;
   openedBy?: string;
   openedAt?: number;
@@ -57,6 +59,8 @@ export type Table = {
   gameId: "table";
   lastUpdated: number;
   game: GameId;
+  /** Liar's Dice calls are tapped in from the next round on. */
+  typed?: boolean;
   seats?: Record<string, Seat>;
   dice: DiceState;
   king: KingState;
@@ -71,11 +75,14 @@ export type Action =
   | { t: "topUp" }
   /** `ending` names the running round the player agreed to end. */
   | { t: "switch"; game: GameId; ending?: string }
+  | { t: "dice.typed"; typed: boolean }
   | { t: "dice.start" }
   | { t: "dice.seal"; round: number; hash: string }
   | { t: "dice.bid"; n: number; face: number }
   | { t: "dice.skip" }
-  /** Names the call it challenges, in case a higher one lands first. */
+  | { t: "dice.pure"; pure: boolean }
+  | { t: "dice.lost" }
+  /** Names the call it challenges, in case a higher one lands first. Spoken calls are 0 x 0. */
   | { t: "dice.open"; round: number; n: number; face: number }
   | { t: "dice.reveal"; round: number; dice: number[]; salt: string }
   | { t: "dice.giveUpWaiting" }
@@ -167,7 +174,11 @@ const passTurn = (t: Table) => {
 const settleDice = (t: Table) => {
   const d = t.dice;
   const hands = Object.values(d.hands ?? {});
-  if (!d.bid || hands.some((h) => !h.dice && !h.missing)) return;
+  if (hands.some((h) => !h.dice && !h.missing)) return;
+  if (!d.bid) {
+    d.phase = "done";
+    return;
+  }
   d.count = hands.reduce(
     (sum, h) => sum + (h.dice ? handCount(h.dice, d.bid!.face, !!d.pure) : 0),
     0,
@@ -354,6 +365,27 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       t.roulette = { phase: "bet", round: r.round + 1 };
       return true;
 
+    case "dice.typed":
+      if (!!t.typed === a.typed || midRound(t)) return false;
+      t.typed = a.typed;
+      return true;
+    case "dice.pure":
+      if (d.typed || (d.phase !== "reveal" && d.phase !== "done") || !!d.pure === a.pure) return false;
+      d.pure = a.pure;
+      return true;
+    case "dice.lost":
+      // The table did not hear the calls, so the loser owns up. Tapping again takes it back.
+      if (d.typed || d.phase !== "done" || !d.order?.includes(me)) return false;
+      if (d.loser === me) {
+        seat.chips += d.paid ?? 0;
+        delete d.loser;
+        delete d.paid;
+        return true;
+      }
+      if (d.loser) return false;
+      d.loser = me;
+      d.paid = pay(t, me, undefined, DICE_STAKE);
+      return true;
     case "dice.start": {
       const order = present(t).map((s) => s.id);
       if ((d.phase !== "idle" && d.phase !== "done") || order.length < 2) return false;
@@ -362,6 +394,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
         phase: "bid",
         round: d.round + 1,
         order,
+        ...(t.typed && { typed: true }),
         turn: order.includes(first) ? first : order[0],
       };
       return true;
@@ -371,7 +404,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       d.hands = { ...d.hands, [me]: { hash: a.hash } };
       return true;
     case "dice.bid": {
-      if (d.phase !== "bid" || d.turn !== me || !canCall(d.bid, a.n, a.face, d.order!.length))
+      if (!d.typed || d.phase !== "bid" || d.turn !== me || !canCall(d.bid, a.n, a.face, d.order!.length))
         return false;
       if (d.order!.some((id) => !d.hands?.[id]?.hash && !t.seats?.[id]?.away)) return false;
       d.bid = { n: a.n, face: a.face, by: me };
@@ -380,7 +413,7 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       return true;
     }
     case "dice.skip":
-      if (d.phase !== "bid" || !d.turn || !t.seats?.[d.turn]?.away) return false;
+      if (!d.typed || d.phase !== "bid" || !d.turn || !t.seats?.[d.turn]?.away) return false;
       {
         const at = d.order!.indexOf(d.turn);
         const next = [...d.order!.slice(at + 1), ...d.order!.slice(0, at)].find(
@@ -392,8 +425,10 @@ function step(t: Table, me: string, seat: Seat | undefined, a: Action, now: numb
       }
       return true;
     case "dice.open":
-      if (d.phase !== "bid" || !d.bid || d.bid.by === me || !d.order?.includes(me)) return false;
-      if (d.round !== a.round || d.bid.n !== a.n || d.bid.face !== a.face) return false;
+      if (d.phase !== "bid" || d.round !== a.round || !d.order?.includes(me)) return false;
+      if (d.typed) {
+        if (!d.bid || d.bid.by === me || d.bid.n !== a.n || d.bid.face !== a.face) return false;
+      } else if (d.order.some((id) => !d.hands?.[id]?.hash && !t.seats?.[id]?.away)) return false;
       d.phase = "reveal";
       d.openedBy = me;
       d.openedAt = now;

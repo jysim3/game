@@ -76,7 +76,7 @@ export function Room({ code }: { code: string }) {
           const k = others.length;
           const deg = k === 1 ? 270 : k === 2 ? 215 + i * 110 : 180 + (i * 180) / (k - 1);
           const a = (deg * Math.PI) / 180;
-          const turn = t.game === "dice" && t.dice.phase === "bid" && t.dice.turn === s.id;
+          const turn = t.game === "dice" && t.dice.typed && t.dice.phase === "bid" && t.dice.turn === s.id;
           return (
             <div
               key={s.id}

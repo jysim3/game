@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { DICE_FIXER, REVEAL_WAIT_MS, canCall, canReroll, handCount, present } from "../lib/logic";
+import { DICE_FIXER, DICE_STAKE, REVEAL_WAIT_MS, canCall, canReroll, handCount, present } from "../lib/logic";
 import { keepSecret, me, readSecret, rollDice, store } from "../lib/store";
 import { Chips, Die } from "./pieces";
 import type { GameProps } from "./Room";
@@ -20,6 +20,7 @@ export function DiceCenter({ t }: GameProps) {
         {d.pure && <span className="tag">1 is not wild</span>}
       </>
     );
+  if (!d.typed) return <SpokenCount t={t} />;
   const face = d.bid!.face;
   return (
     <>
@@ -46,6 +47,47 @@ export function DiceCenter({ t }: GameProps) {
       {d.phase === "done" && (
         <div className="payout">{name(d.loser)} <span aria-label="pays">→</span> {name(d.winner)} <Chips n={d.paid ?? 0} /></div>
       )}
+    </>
+  );
+}
+
+const Wild = ({ pure, send }: { pure: boolean; send: GameProps["send"] }) => (
+  <button className="btn small quiet" aria-pressed={!pure} onClick={() => send({ t: "dice.pure", pure: !pure })}>
+    <Die n={1} size={22} /> {pure ? "not wild" : "wild"}
+  </button>
+);
+
+/** Nobody told the table the call, so it counts every face. Tapping one picks its dice out. */
+function SpokenCount({ t }: { t: GameProps["t"] }) {
+  const d = t.dice;
+  const [face, setFace] = useState<number>();
+  const hands = Object.values(d.hands ?? {});
+  return (
+    <>
+      <div className="totals" role="group" aria-label="Count of each face">
+        {[1, 2, 3, 4, 5, 6].map((f) => (
+          <button key={f} className={f === face ? "on" : ""} aria-pressed={f === face} onClick={() => setFace(f === face ? undefined : f)}>
+            <Die n={f} size={26} />
+            <b>{d.phase === "done" ? hands.reduce((sum, h) => sum + (h.dice ? handCount(h.dice, f, !!d.pure) : 0), 0) : "–"}</b>
+          </button>
+        ))}
+      </div>
+      <ul className="hands">
+        {d.order!.filter((id) => d.hands?.[id]).map((id) => {
+          const h = d.hands![id];
+          return (
+            <li key={id} className={d.loser === id ? "loser" : ""}>
+              <b>{t.seats?.[id]?.name}</b>
+              <span className="row">
+                {h.dice
+                  ? h.dice.map((n, i) => <Die key={i} n={n} size={22} dim={!!face && n !== face && !(n === 1 && !d.pure)} />)
+                  : Array.from({ length: 5 }, (_, i) => <Die key={i} n={1} size={22} hidden dim={h.missing} />)}
+              </span>
+              <em>{d.loser === id ? `−${d.paid ?? 0}` : face && h.dice ? handCount(h.dice, face, !!d.pure) : ""}</em>
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }
@@ -81,8 +123,29 @@ export function DiceTray({ t, send }: GameProps) {
     return () => clearTimeout(timer);
   }, [d.phase, d.openedAt]);
 
-  if (d.phase === "idle" || d.phase === "done")
-    return <button className="btn big" disabled={present(t).length < 2} onClick={() => send({ t: "dice.start" })}>Roll</button>;
+  if (d.phase === "idle" || d.phase === "done") {
+    const lost = d.loser === me;
+    return (
+      <>
+        {d.phase === "done" && !d.typed && (
+          <div className="row">
+            <Wild pure={!!d.pure} send={send} />
+            {playing && (!d.loser || lost) && (
+              <button className={lost ? "btn small" : "btn small quiet"} aria-pressed={lost} onClick={() => send({ t: "dice.lost" })}>I lost <Chips n={-DICE_STAKE} /></button>
+            )}
+          </div>
+        )}
+        <button className="btn big" disabled={present(t).length < 2} onClick={() => send({ t: "dice.start" })}>Roll</button>
+        <div className="switch" role="group" aria-label="How to call">
+          {[false, true].map((typed) => (
+            <button key={String(typed)} className={!!t.typed === typed ? "on" : ""} aria-pressed={!!t.typed === typed} onClick={() => send({ t: "dice.typed", typed })}>
+              <span aria-hidden="true">{typed ? "👆" : "🗣️"}</span> {typed ? "Tap calls" : "Say calls"}
+            </button>
+          ))}
+        </div>
+      </>
+    );
+  }
   if (d.phase === "reveal")
     return late ? <button className="btn" onClick={() => send({ t: "dice.giveUpWaiting" })}>Count without them</button> : null;
 
@@ -105,9 +168,12 @@ export function DiceTray({ t, send }: GameProps) {
         </div>
       )}
       {playing && dice && canReroll(dice) && <button className="btn small" onClick={() => hold(rollDice())}>All different: roll again</button>}
-      {d.turn === me && d.bid?.by !== me && <Caller key={`${d.round}-${d.bid?.n}-${d.bid?.face}`} t={t} send={send} />}
+      {!d.typed && playing && (
+        <button className="btn danger" disabled={!d.order!.every((id) => d.hands?.[id]?.hash || t.seats?.[id]?.away)} onClick={() => send({ t: "dice.open", round: d.round, n: 0, face: 0 })}>Open</button>
+      )}
+      {d.typed && d.turn === me && d.bid?.by !== me && <Caller key={`${d.round}-${d.bid?.n}-${d.bid?.face}`} t={t} send={send} />}
       {playing && d.turn !== me && d.bid && d.bid.by !== me && <button className="btn danger" onClick={() => send({ t: "dice.open", round: d.round, n: d.bid!.n, face: d.bid!.face })}>Open</button>}
-      {turnSeat?.away && <button className="btn small" onClick={() => send({ t: "dice.skip" })}>Skip {turnSeat.name}</button>}
+      {d.typed && turnSeat?.away && <button className="btn small" onClick={() => send({ t: "dice.skip" })}>Skip {turnSeat.name}</button>}
     </>
   );
 }

@@ -61,6 +61,7 @@ async function party(before = async () => {}) {
 
 async function dice() {
   const { jy, mei, ana, table, browser } = await party((p, name) => shot(p, name === "lobby" ? "01-lobby" : "02-alone"));
+  await button(jy, "Tap calls").click();
   await button(jy, "Roll").click();
   await jy.waitForTimeout(400);
   await shot(jy, "03-first-call");
@@ -144,7 +145,7 @@ async function roulette() {
   await browser.close();
 }
 
-/** Eight players on a phone: the most crowded the table gets. */
+/** Eight players on a phone, calling out loud: the most crowded the table gets. */
 async function full() {
   const { jy, mei, table, browser } = await party();
   for (const name of ["Ben", "Lin", "Zoe", "Wei"]) {
@@ -154,10 +155,15 @@ async function full() {
     await jy.getByText(name, { exact: true }).first().waitFor();
   }
   await button(jy, "Roll").click();
-  await button(jy, "Call").click();
+  await mei.waitForTimeout(300);
+  assert.equal(await button(jy, "Call").count(), 0);
+  await shot(jy, "18-spoken-roll");
   await button(mei, "Open").click();
   await jy.waitForTimeout(700);
   assert.equal((await table()).dice.phase, "done");
+  await button(jy, /I lost/).click();
+  await jy.getByRole("button", { name: /die showing 4/ }).click();
+  await jy.waitForTimeout(200);
   await shot(jy, "16-eight");
   await browser.close();
 }

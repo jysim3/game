@@ -21,7 +21,8 @@ const table = (...names: string[]) => {
   return { go, get t() { return t; }, chips: () => names.map((n) => t.seats![n].chips), wait: (ms: number) => void (now += ms) };
 };
 const hands: Record<string, number[]> = { JY: [4, 4, 1, 6, 4], Mei: [4, 2, 2, 5, 1], Ken: [3, 4, 6, 6, 2], Ana: [5, 1, 3, 3, 4] };
-const deal = (g: ReturnType<typeof table>, starter = "JY") => {
+const deal = (g: ReturnType<typeof table>, starter = "JY", typed = true) => {
+  if (typed && !g.t.typed) g.go(starter, { t: "dice.typed", typed });
   g.go(starter, { t: "dice.start" });
   for (const n of g.t.dice.order!) g.go(n, { t: "dice.seal", round: g.t.dice.round, hash: L.seal(hands[n].join(""), S) });
 };
@@ -140,6 +141,25 @@ test("table: a ninth player gets the chair of somebody away", () => {
   assert.equal(g.t.seats!.c.left, true);
 });
 
+test("dice: spoken calls need nothing typed, and the loser owns up", () => {
+  const g = table("JY", "Mei", "Ken");
+  g.go("JY", { t: "dice.start" });
+  const spoken: L.Action = { t: "dice.open", round: 1, n: 0, face: 0 };
+  g.go("Ken", spoken, false);
+  for (const n of ["JY", "Mei", "Ken"]) g.go(n, { t: "dice.seal", round: 1, hash: L.seal(hands[n].join(""), S) });
+  g.go("JY", { t: "dice.bid", n: 3, face: 4 }, false);
+  g.go("JY", { t: "dice.typed", typed: true }, false);
+  g.go("Ken", spoken);
+  for (const n of ["JY", "Mei", "Ken"]) reveal(g, n);
+  assert.equal(g.t.dice.phase, "done");
+  assert.deepEqual(g.chips(), [20, 20, 20]);
+  g.go("JY", { t: "dice.pure", pure: true });
+  g.go("Mei", { t: "dice.lost" });
+  g.go("Ken", { t: "dice.lost" }, false);
+  assert.deepEqual(g.chips(), [20, 18, 20]);
+  g.go("Mei", { t: "dice.lost" });
+  assert.deepEqual(g.chips(), [20, 20, 20]);
+});
 test("dice: Open only challenges the call the player saw", () => {
   const g = table("JY", "Mei", "Ken");
   deal(g);
